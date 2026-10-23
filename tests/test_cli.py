@@ -47,6 +47,9 @@ def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     work = tmp_path / "work"
     work.mkdir()
     shutil.copytree(REPO / "data", work / "data")
+    # The workdir has no labels file, so its suite B is unlabelled: the case file must match.
+    b_path = work / "data" / "cases" / "B.jsonl"
+    write_cases(b_path, [dataclasses.replace(c, human_label=None) for c in read_cases(b_path)])
     (work / "labels").mkdir()
     shutil.copy(REPO / "labels" / "README.md", work / "labels" / "README.md")
     shutil.copy(REPO / "pricing.json", work / "pricing.json")

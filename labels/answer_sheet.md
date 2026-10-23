@@ -157,7 +157,7 @@ duckdb_state duckdb_bind_parameter_index(
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -275,7 +275,7 @@ https://docs.getdbt.com/docs/dbt-apis/discovery-use-cases-and-examples
 Change the AI model for a specific project by setting the `model` key in the `wizard_config.toml` file for that project or using the `/model` picker in the text-based user interface (TUI). You can also change the AI model at invocation with the `-m` flag. [4]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -521,7 +521,7 @@ INSERT INTO tbl BY NAME
 Create an appender from a `Connection` with `appender()`, then push rows built with the `params!` macro [2].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -660,7 +660,7 @@ While this guide focuses on storing and loading Pandas DataFrames in Delta Lakes
 To configure the `LookerComponent` to build a PDT in Dagster, add the `pdt_builds` key to your configuration and specify the `model_name` and `view_name` for each PDT you wish to build.[1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -829,7 +829,7 @@ approval_mode = "approve"
 To adjust the local startup timeout for the code server in Dagster, set the `code_servers.local_startup_timeout` key in your Dagster instance configuration. The value should be an integer indicating the maximum timeout, in seconds. [2][3]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -983,7 +983,7 @@ SET profiling_mode = 'all';
 Set the profiling output to a specific file in DuckDB by using the `SET profiling_output` or `SET profile_output` command followed by a filepath [1][6].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -1110,7 +1110,7 @@ https://docs.getdbt.com/docs/platform/connect-data-platform/connect-bigquery
 The `retries` configuration is used to set the maximum number of times a connection attempt will be retried before failing. This can be set using the `retries` configuration. [2][6][9].
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -1226,7 +1226,7 @@ https://docs.dagster.io/deployment/dagster-plus/deploying-code/branch-deployment
 To configure a different full deployment as the base, follow the steps in [Configuring branch deployments with the dagster-cloud CLI](/deployment/dagster-plus/deploying-code/branch-deployments/configuring-branch-deployments-cli) to create a branch deployment using the `dagster-cloud` CLI, and specify the deployment with the optional `--base-deployment-name` parameter.[1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -1472,7 +1472,7 @@ INSERT INTO tbl BY NAME
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -1672,7 +1672,7 @@ steps:
 Use `dbt.config(async_flag=True)` for long-running Python jobs.[2]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -1826,7 +1826,7 @@ SET profiling_mode = 'all';
 To set the profiling output to a specific file in DuckDB, you can use the `PRAGMA profiling_output` command. For example: `SET profiling_output = '/path/to/file.json';` [1][2].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2026,7 +2026,7 @@ steps:
 To handle long-running Python jobs with dbt-oracle, you should use async mode and configure the timeout. Set `dbt.config(async_flag=True)` and `dbt.config(timeout=900)`. [2]
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -2195,7 +2195,7 @@ approval_mode = "approve"
 Set the `code_servers.local_startup_timeout` key in the `dagster.yaml` file to adjust the local startup timeout for the code server in Dagster.[2]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2313,7 +2313,7 @@ https://docs.getdbt.com/docs/dbt-apis/discovery-use-cases-and-examples
 To change the AI model for a specific project in dbt, you can set the `model` key in the `wizard_config.toml` file for that project or use the `/model` picker in the text-based user interface (TUI) [3][6].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2481,7 +2481,7 @@ This is not the most common use case, let's see how to get a persistent connecti
 This will display the physical plan, which is a tree of operators that are executed in a specific order to produce the result of the query.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2606,7 +2606,7 @@ In any of the examples in Option 1 or Option 2, setting the `input_manager_key` 
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2774,7 +2774,7 @@ This is not the most common use case, let's see how to get a persistent connecti
 To print the physical query plan without running the query in DuckDB, you can use the `EXPLAIN` statement. This statement displays the physical plan, i.e., the query plan that will get executed, and is enabled by prepending the query with `EXPLAIN`. For example, `EXPLAIN SELECT * FROM tbl;` will show the physical plan for the query `SELECT * FROM tbl;` [3].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -2943,7 +2943,7 @@ approval_mode = "approve"
 The local startup timeout for the code server in Dagster can be adjusted by setting the `code_servers.local_startup_timeout` key in the instance configuration. The value should be an integer that indicates the maximum timeout, in seconds. [2][3]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -3219,7 +3219,7 @@ To enable some common escape sequences, such as
  for the newline character, prefix a string literal with e (or E) [1].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -3322,7 +3322,7 @@ char *duckdb_value_to_string(duckdb_value value);
 To get the numeric value of an enum value in DuckDB, you can use the `duckdb_get_enum_value` function, which returns the (0-based) numeric value backing the given enum value [3][6].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -3488,7 +3488,7 @@ When querying for `tests`, the following fields are available:
 To compute the hash of a query in a test file, you can use the `md5` function, as demonstrated in [7] Blob Functions > `md5(blob)` [7].
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -3611,7 +3611,7 @@ https://YOUR_ACCESS_URL/#/accounts/{account_id}/projects/{project_id}/jobs/{job_
 In the Triggers section, enable the Run when another job finishes option. Select the project that has the deploy job you want to run after completion. Specify the upstream (parent) job that, when completed, will trigger your job. You can also use the Create Job API to do this. [1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -3727,7 +3727,7 @@ https://docs.dagster.io/deployment/dagster-plus/deploying-code/branch-deployment
 To indicate which deployment should be used as the baseline when setting up a branch deployment via the CLI, you can use the `--base-deployment-name` parameter. This parameter allows you to specify the name of the full deployment that you want to use as the base for the branch deployment. By default, the base deployment is set to `prod`. For more detailed instructions, refer to the documentation on [Configuring branch deployments with the dagster-cloud CLI](/deployment/dagster-plus/deploying-code/branch-deployments/configuring-branch-deployments-cli).
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -3893,7 +3893,7 @@ When querying for `tests`, the following fields are available:
 To compute the hash of a query in a test file, add `mode output_hash` to the test file. This will print the expected output hashes for every query in the test file to the terminal.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -4061,7 +4061,7 @@ To read a `.csv` file with `shift_jis` encoding:
 FROM read_csv('my_shift_jis.csv', encoding = 'shift_jis'); [1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -4229,7 +4229,7 @@ This is not the most common use case, let's see how to get a persistent connecti
 Use the EXPLAIN statement to print the physical plan without running the query. For example, `EXPLAIN SELECT * FROM tbl;` will display the physical plan.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -4345,7 +4345,7 @@ https://docs.dagster.io/deployment/dagster-plus/deploying-code/branch-deployment
 To configure a different full deployment as the base, follow the steps in Configuring branch deployments with the dagster-cloud CLI to create a branch deployment using the dagster-cloud CLI, and specify the deployment with the optional --base-deployment-name parameter [1].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -4463,7 +4463,7 @@ https://docs.getdbt.com/docs/dbt-apis/discovery-use-cases-and-examples
 Change the AI model for a specific project by setting the `model` key in the `wizard_config.toml` file for that project. This can be done through the CLI or the text-based user interface (TUI). [5][6]
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -4653,7 +4653,7 @@ EXPORT DATABASE 'target_directory';
 ```
 ````
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -4832,7 +4832,7 @@ Semantic models are the foundation for data definition in MetricFlow, which powe
 Use the `semantic_view` materialization to define Snowflake Semantic Views in dbt, including tables, relationships, facts, dimensions, and metrics. [2]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -5028,7 +5028,7 @@ select * from semantic_view(
 )
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -5152,7 +5152,7 @@ For details on each setting and how to edit them in the Dagster+ UI or with the 
 Useful for correlating Dagster runs to snapshots by adding tags to snapshot. Not configurable by end-user.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -5279,7 +5279,7 @@ https://docs.getdbt.com/docs/platform/connect-data-platform/connect-bigquery
 For BigQuery, you can set the `job_execution_timeout_seconds` to define the maximum time to wait before a connection attempt fails. For Teradata, the `job_retries` and `retry_timeout` (seconds) can be used to adjust the waiting period between connection attempts. For Microsoft SQL Server, the `login_timeout` can be set to specify the amount of seconds to wait until a response from the server is received when establishing a connection.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -5402,7 +5402,7 @@ https://YOUR_ACCESS_URL/#/accounts/{account_id}/projects/{project_id}/jobs/{job_
 To configure a job to start only after another job has finished, in the Triggers section, enable the Run when another job finishes option. Then, select the upstream (parent) job that, when completed, will trigger your job.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -5593,7 +5593,7 @@ EXPORT DATABASE 'target_directory';
 [1]
 ````
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -5772,7 +5772,7 @@ Semantic models are the foundation for data definition in MetricFlow, which powe
 Use the `semantic_view` materialization to define Snowflake Semantic Views in dbt, including tables, relationships, facts, dimensions, and metrics. The example below is adapted from [Getting Started with Snowflake Semantic View](https://quickstarts.snowflake.com/guide/snowflake-semantic-view/index.html?index=..%2F..index#3).
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6047,7 +6047,7 @@ Note that double quotes (`"`) cannot be used as string delimiter character: inst
 To escape a single quote (apostrophe) character in a string literal, use `''`. For example, `SELECT '''' AS s` returns `'` [1].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6189,7 +6189,7 @@ https://docs.dagster.io/deployment/oss/oss-deployment-architecture
 Ops in Dagster can specify a config schema which makes them configurable and parameterizable at execution time. The configuration system is explained in detail in the [Config schema documentation](/guides/operate/configuration/run-configuration). Op functions can specify an annotated `config` parameter for the op's configuration. The config class, which subclasses  (which wraps [`pydantic.BaseModel`](https://docs.pydantic.dev/usage/models/#basic-model-usage)) specifies the configuration schema for the op.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6328,7 +6328,7 @@ While this guide focuses on storing and loading Pandas DataFrames in Delta Lakes
 To configure the LookerComponent to build a PDT in Dagster, you need to add the `pdt_builds` key to your configuration. You must specify the `model_name` and `view_name` for each PDT you wish to build. You can also specify a `resource_key` if your Looker resource has a custom name (defaults to 'looker'). [1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6431,7 +6431,7 @@ char *duckdb_value_to_string(duckdb_value value);
 The `enum_code` function takes an enum value as input and returns its corresponding numeric value. [6]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6573,7 +6573,7 @@ duckdb_state duckdb_bind_parameter_index(
 To create a prepared statement in DuckDB with a boolean parameter, you use the `duckdb_bind_boolean` function. This function takes a prepared statement, the parameter index, and the boolean value as arguments. The parameter index starts counting at 1. [1][4]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -6773,7 +6773,7 @@ steps:
 To configure dbt-oracle to handle long-running Python jobs, you need to set the `async_flag` to `True` [2]. This will allow dbt-oracle to schedule a Python job, poll the job's status, and wait for it to complete without blocking the main process [1]. Additionally, you can set a timeout for the job using the `timeout` parameter [2].
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -6940,7 +6940,7 @@ The DuckDB CSV reader can automatically infer which configuration flags to use b
 To read a `.csv` file with `shift_jis` encoding in DuckDB, use the `encoding` parameter in the `read_csv` function. The SQL command would look like this: `FROM read_csv('my_shift_jis.csv', encoding = 'shift_jis');` [1].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -7082,7 +7082,7 @@ https://docs.dagster.io/deployment/oss/oss-deployment-architecture
 Operations in a data pipeline are often parameterized by both upstream data and configuration parameters independent of upstream data. Define configuration parameters by providing an associated config schema to the op [9].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -7357,7 +7357,7 @@ Note that double quotes (`"`) cannot be used as string delimiter character: inst
 To include a single quote in a string literal in DuckDB, use `''`. For example, `SELECT '''' AS s` returns `''`.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -7511,7 +7511,7 @@ SET profiling_mode = 'all';
 You can set the profiling output to a specific file using the `PRAGMA profiling_output` or `SET profiling_output` command, followed by the filepath, like this: `PRAGMA profiling_output = '/path/to/file.json';` or `SET profiling_output = '/path/to/file.json'; [1][6]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -7635,7 +7635,7 @@ For details on each setting and how to edit them in the Dagster+ UI or with the 
 Dagster runs can be correlated to snapshots in PyIceberg by adding tags to snapshot properties. This allows for useful correlation between Dagster runs and snapshots. [1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -7758,7 +7758,7 @@ https://YOUR_ACCESS_URL/#/accounts/{account_id}/projects/{project_id}/jobs/{job_
 To configure a job to start only after another job has finished, enable the Run when another job finishes option in the Triggers section of the job, select the project that has the deploy job you want to run after completion, specify the upstream (parent) job that, when completed, will trigger your job, and configure the Completes on option to enqueue the deploy job.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -7900,7 +7900,7 @@ duckdb_state duckdb_bind_parameter_index(
 To create a prepared statement with a boolean parameter in DuckDB, you would use the `duckdb_prepare` function, as shown in the example [2]. For instance, `duckdb_prepare(con, "INSERT INTO integers VALUES ($1, $2)", &stmt)` prepares a statement with two parameters, where the first one is of boolean type.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -8066,7 +8066,7 @@ When querying for `tests`, the following fields are available:
 To compute the hash of a query in a test file, you can add `mode output_hash` to the test file. This will print the expected output hashes for every query in the test file to the terminal [4].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -8205,7 +8205,7 @@ While this guide focuses on storing and loading Pandas DataFrames in Delta Lakes
 To configure the LookerComponent to build a PDT in Dagster, add the `pdt_builds` key to your configuration. You must specify the `model_name` and `view_name` for each PDT you wish to build. [2][3]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -8372,7 +8372,7 @@ The DuckDB CSV reader can automatically infer which configuration flags to use b
 To read a `.csv` file with `shift_jis` encoding, use the `read_csv` function with the `encoding` parameter set to `'shift_jis'`: `duckdb.read_csv('my_shift_jis.csv', encoding = 'shift_jis')' [1].
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -8558,7 +8558,7 @@ https://duckdb.org/docs/stable/guides/overview
 Export the database to the target directory 'target_directory' as CSV files: EXPORT DATABASE 'target_directory' (FORMAT csv, DELIMITER '|'); [1][2]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -8851,7 +8851,7 @@ SELECT 44-1;
 To get query results to show big numbers with a short label like '3.14 billion', use the `large_number_rendering` option in DuckDB, specifically set it to `all` mode, like this: `SELECT pi() * 1_000_000_000 AS x; large_number_rendering all;` [1]
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -8978,7 +8978,7 @@ https://docs.getdbt.com/docs/platform/connect-data-platform/connect-bigquery
 The maximum seconds to wait before a connection attempt fails can be set using the `retry_timeout` configuration. This option allows you to adjust the waiting period between connection attempts. The default value is 1 second.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -9271,7 +9271,7 @@ SELECT 44-1;
 To get query results to show big numbers with a short label like '3.14 billion', you can use the `large_number_rendering` option in DuckDB. Set it to `footer` or `all` to enable human-readable rendering of large numbers. [1]
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -9413,7 +9413,7 @@ https://docs.dagster.io/deployment/oss/oss-deployment-architecture
 Ops in Dagster can specify a config schema which makes them configurable and parameterizable at execution time. The configuration system is explained in detail in the [Config schema documentation](/guides/operate/configuration/run-configuration).
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -9538,7 +9538,7 @@ In any of the examples in Option 1 or Option 2, setting the `input_manager_key` 
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -9663,7 +9663,7 @@ In any of the examples in Option 1 or Option 2, setting the `input_manager_key` 
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -9766,7 +9766,7 @@ char *duckdb_value_to_string(duckdb_value value);
 To get the numeric value of an enum value in DuckDB, you can use the `enum_code` function. This function takes an enum value as an argument and returns its (0-based) numeric value. For example, `enum_code('happy'::mood)` would return `2` [6].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -9890,7 +9890,7 @@ For details on each setting and how to edit them in the Dagster+ UI or with the 
 For correlating Dagster runs to snapshots by adding tags to snapshot, PyIceberg features are useful [1][2].
 ```
 
-LABEL: 
+LABEL: true
 NOTE: 
 
 ---
@@ -10185,7 +10185,7 @@ To get query results to show big numbers with a short label like '3.14 billion',
 SELECT pi() * 1_000_000_000 AS x;` will display the result with a footer label indicating the number in a more readable format. Setting it to `all` will replace all large numbers with the human-readable format.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
 
 ---
@@ -10431,5 +10431,5 @@ INSERT INTO tbl BY NAME
 The documentation provided does not answer this question.
 ```
 
-LABEL: 
+LABEL: false
 NOTE: 
