@@ -34,6 +34,18 @@ jobs:
       - name: Test
         run: uv run pytest --cov=src --cov-report=term-missing
 
-      # Replay-only CLI steps go here (no step below may call a model):
-      #   - the case-count check
-      #   - the regression gate on the synthetic fixtures in tests/fixtures/gate
+      # Replay-only CLI steps: no step below calls a model or the network.
+      - name: Case counts match the committed case files
+        run: uv run evalh cases build --check
+
+      - name: Gate passes an identical rerun
+        run: >
+          uv run evalh gate
+          --baseline tests/fixtures/gate/baseline.json
+          --candidate tests/fixtures/gate/baseline.json
+
+      - name: Gate trips on the injected regression
+        run: >
+          ! uv run evalh gate
+          --baseline tests/fixtures/gate/baseline.json
+          --candidate tests/fixtures/gate/regressed.json

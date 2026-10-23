@@ -197,6 +197,8 @@ def cmd_judge_run(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 def cmd_agree(args: argparse.Namespace) -> int:
     cases = _cases(args.suite)
+    if not any(c.human_label is not None for c in cases):
+        raise SystemExit(f"suite {args.suite} has no human labels yet (run `evalh worksheet`)")
     rows = []
     for judge_id in args.judge:
         alignment = align_report(cases, _verdicts(args.suite, judge_id, cases))
@@ -207,8 +209,6 @@ def cmd_agree(args: argparse.Namespace) -> int:
             )
         result = agreement(alignment.human, alignment.judge, n_boot=args.n_boot, seed=args.seed)
         rows.append((args.suite, judge_id, result))
-    if not any(r.n for _, _, r in rows):
-        raise SystemExit(f"suite {args.suite} has no human labels yet (run `evalh worksheet`)")
     print(agreement_table(rows))
     print()
     print(confusion_table(rows))
