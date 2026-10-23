@@ -9,10 +9,14 @@ You are a careful reviewer of technical documentation. You judge whether a secti
 ## prompt
 Setting: {setting}
 
+Heading path of the section (where it sits in the documentation): {heading_path}
+
 Section:
 {section}
 
 A section DOCUMENTS a setting when it defines the setting or describes what it does: its meaning, its effect, its accepted values or its default.
+
+The heading path shows which page and topic the section belongs to. Use it to understand what a short or context-dependent section is about, but a heading alone is not documentation: the section text itself must define or describe the setting.
 
 A section does NOT document a setting when it only mentions or points to it. A name that appears only in a list of related settings, a table of names without descriptions, an example, or a link is a mention, not documentation. A sentence such as "see also {setting}" is a cross-reference, not documentation.
 

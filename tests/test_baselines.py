@@ -111,3 +111,21 @@ def test_registry_builds_judges_that_never_return_none() -> None:
                 assert verdict.label in (True, False)
                 assert verdict.case_id == case.case_id
                 assert verdict.judge_id == judge_id
+
+
+def test_rule_a_reads_only_the_section_and_the_setting() -> None:
+    plain = a_case("| `threads` | The number of threads | BIGINT |")
+    with_heading = Case(
+        case_id=plain.case_id,
+        suite="A",
+        input={**plain.input, "heading_path": "Configuration > Threads"},
+        human_label=None,
+    )
+    assert RuleJudgeA().judge(with_heading) == RuleJudgeA().judge(plain)
+    absent = Case(
+        case_id="A-t-username",
+        suite="A",
+        input={"section": "no mention here", "setting": "username", "heading_path": "x"},
+        human_label=None,
+    )
+    assert RuleJudgeA().judge(absent).label is False

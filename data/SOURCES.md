@@ -29,8 +29,8 @@ Stichting DuckDB Foundation). Attribution and the licence text are in `suite_a/A
 | `data/suite_b/questions.jsonl` | `eval/questions.jsonl` | `9f52d50` | repo MIT | the 21 of 184 questions behind those rows; rows unchanged |
 | `data/suite_b/llm_cache.jsonl` | `eval/cache/llm.jsonl` | `7af8967` | repo MIT; passages per `suite_b/ATTRIBUTION.md` | the 63 of 517 entries that are the answer-prompt replies for those rows (one per row, matched by model and question text), sorted by model and prompt; entries unchanged |
 
-Passage text is from DuckDB (MIT), dbt and Dagster (both Apache-2.0) documentation; pinned commits
-and licences are in `suite_b/ATTRIBUTION.md`. The 21 questions are the answered questions whose
+Passage text is from DuckDB (MIT), dbt and Dagster (both Apache-2.0) documentation; pinned commits,
+the full licence texts and the notice status are in `suite_b/ATTRIBUTION.md`. The 21 questions are the answered questions whose
 gold evidence the repo owner accepted by hand.
 
 ## Notes
@@ -40,4 +40,18 @@ gold evidence the repo owner accepted by hand.
   HEAD shows no change to any source path listed here, so the vendored bytes are the same at
   both.
 - `data/cases/A.jsonl` and `data/cases/B.jsonl` are derived files, built by `evalh cases build`
-  from the vendored data (and, for B, from `labels/answer_labels.jsonl` when it exists).
+  from the vendored data (and, for B, from `labels/answer_labels.jsonl` joined through
+  `labels/item_map.json` when they exist). `data/cases/B_swap.jsonl` is the derived swapped-answer
+  regression set (`cases.build_swapped_b`, seed 0): 56 cases, each with another question's answer
+  from the same model, labelled `false` by construction, not by a person.
+- **Duplicates in suite A.** The sections `extension-0008` and `narrative-0021` are byte-identical
+  (two copies of the jemalloc page, `core_extensions/jemalloc.md` and `internals/jemalloc.md`; their heading trails differ only in "jemalloc Extension" vs "jemalloc"), so two (section, setting) pairs occur twice:
+  `allocator_background_threads` and `threads`. Both labels agree in each pair. The cases are kept
+  (the count 76 is the labelled one) and the second of each pair, the `narrative-0021` case,
+  carries `meta["duplicate_of"]` with the id of the first, so an analysis can drop them.
+- **Suite A input.** A case's judge input is the section text, the setting name and the heading
+  trail (`heading_path`) the labeller saw. The source file path stays in `meta` only.
+- **Suite B rows served as a refusal.** In 3 of the 63 rows (`q0034`/llama-3b, `q0035`/llama-3b,
+  `q0035`/qwen) the model returned text that `production-rag` could not parse as JSON and served
+  its fixed refusal sentence instead; the raw reply is in `llm_cache.jsonl`. They carry
+  `meta["pipeline_substituted"] = true` and are dropped by the `B-model-replies` subset.

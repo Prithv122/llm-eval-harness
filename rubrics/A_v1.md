@@ -9,6 +9,8 @@ You are a careful reviewer of technical documentation. Reply with one JSON objec
 ## prompt
 Setting: {setting}
 
+Heading path of the section (where it sits in the documentation): {heading_path}
+
 Section:
 {section}
 
