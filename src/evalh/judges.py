@@ -118,6 +118,10 @@ class JudgeSpec:
     rubric: str  # rubric file stem, e.g. "A_v1"
     max_tokens: int = 256
     temperature: float = 0.0
+    num_ctx: int | None = 8192
+    """Ollama context window. The server default is small, and Ollama cuts an over-long prompt at
+    its start without an error, which would drop the passages a suite-B judge is meant to read.
+    The CLI refuses a run whose longest prompt might not fit. Ignored by hosted providers."""
 
 
 QWEN_7B = "qwen2.5:7b-instruct-q3_K_M"
@@ -244,7 +248,7 @@ class RubricJudge:
 def make_provider(spec: JudgeSpec) -> LLMProvider:
     """The concrete provider for a spec. No fallback chain, by design."""
     if spec.provider == "ollama":
-        return OllamaProvider(model_name=spec.model)
+        return OllamaProvider(model_name=spec.model, num_ctx=spec.num_ctx)
     if spec.provider == "openrouter":
         return OpenRouterProvider(model_name=spec.model)
     if spec.provider == "anthropic":

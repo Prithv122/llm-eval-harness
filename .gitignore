@@ -44,3 +44,6 @@ mlruns/
 Thumbs.db
 .vscode/
 .idea/
+
+# LLM response cache (the committed replay bundle is results/cache/llm.jsonl)
+.cache/
