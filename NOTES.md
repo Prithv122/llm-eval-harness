@@ -52,6 +52,26 @@ wrong or easy to over-read. All fixed before any judge ran:
   runs now use a separate cache; every verdict records the answering model, rubric hash and time.
 - **Suite A judges saw less than the labeller.** They now see the heading path too.
 
+### 2026-10-23 — owner decisions, consistency check, freeze
+
+- **Decisions (owner):** primary judge local qwen 7B (rubric v2) on both suites; hosted Haiku 4.5 as a
+  secondary judge only, price checked on the provider's page and pinned ($1 / $5 per MTok); $10 cap for
+  every hosted call together; a refusal is supported only when the passages really lack the answer; the 3
+  pipeline-substituted refusals leave the primary B set (60), with all 63 as a sensitivity row; original
+  gate alpha kept.
+- **Consistency check found a real conflict.** A_v2 called a code example "a mention", but 11 of the 54
+  suite-A positives name the setting only in a code example with prose saying what it is for, and the
+  labeller counted those as documented. A_v2 now says so. Disclosed in PREREG as an edit made after
+  reading labelled sections, before any judge output existed.
+- **Found:** the primary judge model is also production-rag's `ollama-qwen` arm, so it grades 20 of its
+  own 60 primary answers. Disclosed; per-arm agreement reported as a secondary row.
+- **Hosted model:** Haiku 4.5, not the newer Haiku, because the newer one rejects a non-default
+  temperature and every judge here runs at temperature 0.
+- **Gate pairing:** the swap set now pairs with the main set answer slot by answer slot across all three
+  arms (56 pairs), instead of one arm at a time (about 19 each, near the gate's detection floor).
+- **Frozen** at `03820be`; rubric hashes in `results/rubric_hashes.txt`, checked by a test. Blank blind
+  sheet committed before any judge run.
+
 ## Rejected approaches
 
 | Approach | Why rejected |
