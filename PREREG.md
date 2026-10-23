@@ -127,4 +127,20 @@ the run and is recorded; it never switches judge or model. Hosted runs come afte
 
 ## Amendments
 
-_None._
+### A1 — 2026-10-24: provenance of the suite-B labels (written before any judge call on an evaluation case)
+
+The 63 suite-B labels did not arrive through the blank sheet. They arrived in a reformatted copy of it
+(`labels/suite_b_ai_annotated.md`, created 2026-10-23 22:12:42 +0530, 12 minutes after the sheet was
+written at 22:00:03). Its first line read: "AI-generated annotations: These labels were produced by an AI
+from the passages in this worksheet. They are not valid human ground truth under the frozen
+pre-registration." The owner states that they labelled all 63 items themselves and used an AI tool only to
+reformat the file and tidy notes, so that header is wrong.
+
+What was checked: the copy has the same 63 items in the same order, with the same questions, passages and
+answers word for word (the only difference is two dropped `text` fence labels per item); exactly one
+`true`/`false` mark per item (48 true, 15 false); no notes. The marks were carried into
+`labels/answer_sheet.md` by item number and imported with the standard importer. The untouched original
+is kept outside the repository (sha256 `456ae2a6…a384`).
+
+The analysis treats these as the owner's labels, as stated. A reader should know that the authorship rests
+on that statement against a file header that said otherwise. Nothing else in this file changes.
