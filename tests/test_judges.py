@@ -5,6 +5,7 @@ No network and no model: every provider here is a scripted in-memory stand-in.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from evalh.judges import (
+    DRAFT_CACHE_NAME,
     FAKE_JUDGE_IDS,
     FAKE_JUDGES,
     JUDGE_SPECS,
@@ -21,12 +23,13 @@ from evalh.judges import (
     JudgeSpec,
     RubricJudge,
     build_judge,
+    cache_dir_for,
     load_rubric,
     parse_verdict,
     resolve_judge,
 )
-from evalh.models import Case, Judge
-from evalh.providers import LLMResponse, ProviderError
+from evalh.models import Case, Judge, Verdict
+from evalh.providers import LLMResponse, ProviderError, ReplayMiss
 
 
 @dataclass
@@ -38,6 +41,7 @@ class ScriptedProvider:
     prompt_tokens: int = 11
     completion_tokens: int = 7
     latency_s: float = 0.25
+    created_at: str = ""
     calls: list[dict] = field(default_factory=list)
     name: str = "scripted"
     model: str = "scripted-1"
@@ -70,6 +74,7 @@ class ScriptedProvider:
             latency_s=self.latency_s,
             prompt_tokens=self.prompt_tokens,
             completion_tokens=self.completion_tokens,
+            created_at=self.created_at,
         )
 
 
@@ -80,6 +85,7 @@ def case_a(case_id: str = "a1", label: bool | None = True) -> Case:
         input={
             "section": "threads: the number of worker threads. Default 8.",
             "setting": "threads",
+            "heading_path": "Configuration > Threads",
         },
         human_label=label,
     )
@@ -171,13 +177,21 @@ def test_render_is_deterministic_and_contains_input(spec_id: str) -> None:
 
 
 def test_render_does_not_leak_label_or_meta() -> None:
-    case = Case("a9", "A", {"section": "S", "setting": "x"}, True, meta={"secret": "ANSWER-KEY"})
+    case = Case(
+        "a9",
+        "A",
+        {"section": "S", "setting": "x", "heading_path": "H"},
+        True,
+        meta={"secret": "ANSWER-KEY"},
+    )
     _, prompt = RubricJudge(SPEC_A, ScriptedProvider()).render(case)
     assert "ANSWER-KEY" not in prompt
 
 
 def test_render_does_not_reformat_braces_inside_input() -> None:
-    case = Case("a2", "A", {"section": "use {braces} and {0}", "setting": "x"}, True)
+    case = Case(
+        "a2", "A", {"section": "use {braces} and {0}", "setting": "x", "heading_path": "H"}, True
+    )
     _, prompt = RubricJudge(SPEC_A, ScriptedProvider()).render(case)
     assert "use {braces} and {0}" in prompt
 
@@ -248,12 +262,35 @@ def test_reason_is_kept() -> None:
 # ---------------------------------------------------------------------------
 # Provider behaviour
 # ---------------------------------------------------------------------------
-def test_provider_error_becomes_none_verdict() -> None:
+def test_provider_error_is_an_outage_not_a_verdict() -> None:
+    # No key, Ollama down, retries exhausted: the run must stop, not score a disagreement.
     provider = ScriptedProvider(error=ProviderError("boom"))
-    verdict = RubricJudge(SPEC_A, provider).judge(case_a())
-    assert verdict.label is None
-    assert verdict.error == "provider: boom"
-    assert verdict.judge_id == SPEC_A.judge_id
+    with pytest.raises(ProviderError, match="boom"):
+        RubricJudge(SPEC_A, provider).judge(case_a())
+    assert len(provider.calls) == 1
+
+
+def test_provider_error_propagates_in_every_mode(tmp_path: Path) -> None:
+    (tmp_path / "r").mkdir()
+    rubrics = make_rubrics(tmp_path / "r", "approved")
+    live = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=tmp_path / "c",
+        offline=False,
+        inner=ScriptedProvider(error=ProviderError("model down")),
+        rubrics_dir=rubrics,
+    )
+    with pytest.raises(ProviderError, match="model down"):
+        live.judge(case_a())
+    replay = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=tmp_path / "c",
+        offline=True,
+        inner=ScriptedProvider(),
+        rubrics_dir=rubrics,
+    )
+    with pytest.raises(ReplayMiss):
+        replay.judge(case_a())
 
 
 class BudgetExceeded(RuntimeError):
@@ -395,7 +432,9 @@ def test_cache_is_outermost_so_replay_never_reaches_wrap_or_inner(tmp_path: Path
     assert (second.label, second.raw) == (first.label, first.raw)
 
     # A miss in replay stops the run rather than becoming a failed verdict, and never calls out.
-    other = Case("a4", "A", {"section": "different text", "setting": "x"}, True)
+    other = Case(
+        "a4", "A", {"section": "different text", "setting": "x", "heading_path": "H"}, True
+    )
     with pytest.raises(ProviderError, match="replay mode"):
         replay.judge(other)
     assert (len(wrap_calls), len(inner.calls)) == (1, 1)
@@ -412,16 +451,19 @@ def test_no_fallback_provider_is_added(tmp_path: Path) -> None:
         inner=failing,
         rubrics_dir=rubrics,
     )
-    verdict = judge.judge(case_a())
-    assert verdict.label is None and "model down" in verdict.error
-    assert len(failing.calls) == 1
+    with pytest.raises(ProviderError, match="model down"):
+        judge.judge(case_a())
+    assert len(failing.calls) == 1  # one attempt, and no other model was asked
 
 
 # ---------------------------------------------------------------------------
 # Fake judges
 # ---------------------------------------------------------------------------
 def labelled_cases(n: int = 40) -> list[Case]:
-    return [Case(f"c{i}", "A", {"section": "s", "setting": "x"}, i % 3 != 0) for i in range(n)]
+    return [
+        Case(f"c{i}", "A", {"section": "s", "setting": "x", "heading_path": "H"}, i % 3 != 0)
+        for i in range(n)
+    ]
 
 
 def test_fake_registry_ids() -> None:
@@ -475,3 +517,196 @@ def test_resolve_judge_returns_fake_without_touching_cache(tmp_path: Path) -> No
     judge = resolve_judge("fake-perfect", cache_dir=tmp_path / "never", offline=True)
     assert judge is FAKE_JUDGES["fake-perfect"]
     assert not (tmp_path / "never").exists()
+
+
+# ---------------------------------------------------------------------------
+# Provenance
+# ---------------------------------------------------------------------------
+def test_verdict_records_model_rubric_hash_and_creation_time() -> None:
+    provider = ScriptedProvider(created_at="2026-10-01T10:00:00+00:00", model="scripted-dated")
+    judge = RubricJudge(SPEC_A, provider)
+    verdict = judge.judge(case_a())
+    assert verdict.model == "scripted-dated"  # what answered, not what was configured
+    assert verdict.rubric_sha256 == judge.rubric.sha256 and len(verdict.rubric_sha256) == 64
+    assert verdict.created_at == "2026-10-01T10:00:00+00:00"
+    assert verdict.error_kind == ""
+
+
+def test_live_reply_without_a_timestamp_is_stamped_now() -> None:
+    verdict = RubricJudge(SPEC_A, ScriptedProvider()).judge(case_a())
+    assert verdict.created_at.endswith("+00:00")
+
+
+def test_cache_hit_keeps_the_time_the_response_was_created(tmp_path: Path) -> None:
+    (tmp_path / "r").mkdir()
+    rubrics = make_rubrics(tmp_path / "r", "approved")
+    kwargs = dict(cache_dir=tmp_path / "c", rubrics_dir=rubrics, inner=ScriptedProvider())
+    first = build_judge("A-v1-qwen7b", offline=False, **kwargs).judge(case_a())
+    again = build_judge("A-v1-qwen7b", offline=True, **kwargs).judge(case_a())
+    assert again.cached and not first.cached
+    assert first.created_at and again.created_at == first.created_at
+    assert again.model == first.model == "scripted-1"
+
+
+def test_rubric_hash_ignores_the_status_line_but_not_the_wording(tmp_path: Path) -> None:
+    (tmp_path / "d").mkdir()
+    (tmp_path / "ok").mkdir()
+    draft = load_rubric("A_v1", make_rubrics(tmp_path / "d", "draft"))
+    approved = load_rubric("A_v1", make_rubrics(tmp_path / "ok", "approved"))
+    assert draft.status != approved.status and draft.sha256 == approved.sha256
+    edited = type(draft)(draft.status, draft.system + " Be brief.", draft.prompt_template)
+    assert edited.sha256 != draft.sha256
+    assert load_rubric("B_v1").sha256 != load_rubric("A_v1").sha256
+
+
+def test_old_verdict_files_load_without_the_new_fields() -> None:
+    old = {
+        "case_id": "c",
+        "judge_id": "j",
+        "label": True,
+        "reason": "",
+        "raw": "",
+        "prompt_tokens": 1,
+        "completion_tokens": 2,
+        "latency_s": 0.5,
+        "cached": False,
+        "error": "",
+    }
+    verdict = Verdict.from_dict(old)
+    assert (verdict.model, verdict.rubric_sha256, verdict.created_at, verdict.error_kind) == (
+        "",
+        "",
+        "",
+        "",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Draft runs must not seed confirmatory runs
+# ---------------------------------------------------------------------------
+def test_draft_and_approved_rubrics_use_different_cache_directories(tmp_path: Path) -> None:
+    (tmp_path / "d").mkdir()
+    (tmp_path / "ok").mkdir()
+    draft = load_rubric("A_v1", make_rubrics(tmp_path / "d", "draft"))
+    approved = load_rubric("A_v1", make_rubrics(tmp_path / "ok", "approved"))
+    live = tmp_path / ".cache" / "llm"
+    assert cache_dir_for(live, approved) == live
+    assert (
+        cache_dir_for(live, draft)
+        == tmp_path / ".cache" / DRAFT_CACHE_NAME
+        == (tmp_path / ".cache" / "llm-draft")
+    )
+
+
+def test_a_draft_run_is_never_served_to_an_approved_run(tmp_path: Path) -> None:
+    (tmp_path / "d").mkdir()
+    (tmp_path / "ok").mkdir()
+    draft_rubrics = make_rubrics(tmp_path / "d", "draft")
+    approved_rubrics = make_rubrics(tmp_path / "ok", "approved")  # identical but for the status
+    live_cache = tmp_path / ".cache" / "llm"
+
+    # 1. A dry run under the draft rubric calls the model and caches the answer.
+    draft_provider = ScriptedProvider(reply='{"verdict": "fail", "reason": "draft run"}')
+    draft = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=live_cache,
+        offline=False,
+        allow_draft=True,
+        inner=draft_provider,
+        rubrics_dir=draft_rubrics,
+    )
+    draft_verdict = draft.judge(case_a())
+    assert len(draft_provider.calls) == 1 and not draft_verdict.cached
+    assert any((tmp_path / ".cache" / "llm-draft").rglob("*.json"))
+    assert not live_cache.exists()  # nothing reached the confirmatory cache
+
+    # The draft's own replay still works.
+    draft_replay = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=live_cache,
+        offline=True,
+        inner=ScriptedProvider(),
+        rubrics_dir=draft_rubrics,
+    )
+    assert draft_replay.judge(case_a()).cached
+
+    # 2. The same prompt under the approved rubric is a miss: replay refuses, live calls the model.
+    approved_replay = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=live_cache,
+        offline=True,
+        inner=ScriptedProvider(),
+        rubrics_dir=approved_rubrics,
+    )
+    assert approved_replay.render(case_a()) == draft.render(case_a())  # the very same prompt
+    with pytest.raises(ReplayMiss):
+        approved_replay.judge(case_a())
+
+    approved_provider = ScriptedProvider(reply='{"verdict": "pass", "reason": "approved run"}')
+    approved = build_judge(
+        "A-v1-qwen7b",
+        cache_dir=live_cache,
+        offline=False,
+        inner=approved_provider,
+        rubrics_dir=approved_rubrics,
+    )
+    verdict = approved.judge(case_a())
+    assert len(approved_provider.calls) == 1 and not verdict.cached
+    assert verdict.label is True and verdict.reason == "approved run"
+    assert any(live_cache.rglob("*.json"))
+
+
+# ---------------------------------------------------------------------------
+# Context truncation
+# ---------------------------------------------------------------------------
+def test_ollama_prompt_that_may_have_been_cut_is_a_context_verdict() -> None:
+    edge = SPEC_A.num_ctx - SPEC_A.max_tokens  # 8192 - 256
+    fits = RubricJudge(SPEC_A, ScriptedProvider(prompt_tokens=edge - 1)).judge(case_a())
+    assert fits.label is True and fits.error_kind == ""
+
+    cut = RubricJudge(SPEC_A, ScriptedProvider(prompt_tokens=edge)).judge(case_a())
+    assert cut.label is None and cut.error_kind == "context"
+    assert cut.error.startswith("context:") and "8192" in cut.error
+    assert cut.raw  # the reply is kept for the audit, but never parsed into a label
+    assert cut.prompt_tokens == edge and cut.model == "scripted-1"
+
+
+def test_context_check_applies_to_ollama_only() -> None:
+    hosted = RubricJudge(SPEC_B, ScriptedProvider(prompt_tokens=500_000))
+    assert hosted.judge(case_b()).label is True
+    no_window = JudgeSpec("w", "A", "ollama", "m", "A_v1", num_ctx=None)
+    assert RubricJudge(no_window, ScriptedProvider(prompt_tokens=500_000)).judge(case_a()).label
+
+
+# ---------------------------------------------------------------------------
+# Strict parsing: duplicate keys, error kinds
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"verdict": "pass", "reason": "a", "verdict": "fail"}',
+        '{"verdict": "fail", "verdict": "fail"}',
+        '```json\n{"verdict": "pass", "verdict": "pass"}\n```',
+        'Sure: {"verdict": "pass", "reason": "x", "reason": "y"}',
+    ],
+)
+def test_duplicate_keys_are_unparseable(reply: str) -> None:
+    verdict = RubricJudge(SPEC_A, ScriptedProvider(reply=reply)).judge(case_a())
+    assert verdict.label is None
+    assert verdict.error_kind == "unparseable"
+    assert "duplicate key" in verdict.error
+
+
+def test_unparseable_replies_carry_their_kind() -> None:
+    for reply in ("pass", '{"verdict": "maybe"}', ""):
+        verdict = RubricJudge(SPEC_A, ScriptedProvider(reply=reply)).judge(case_a())
+        assert (verdict.label, verdict.error_kind) == (None, "unparseable")
+    assert FAKE_JUDGES["fake-unparseable"].judge(case_a()).error_kind == "unparseable"
+    assert FAKE_JUDGES["fake-perfect"].judge(case_a()).error_kind == ""
+
+
+def test_verdict_round_trips_through_json() -> None:
+    verdict = RubricJudge(SPEC_A, ScriptedProvider(created_at="2026-10-01T00:00:00+00:00")).judge(
+        case_a()
+    )
+    assert Verdict.from_dict(json.loads(json.dumps(verdict.as_dict()))) == verdict

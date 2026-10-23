@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,23 +10,36 @@ import pytest
 
 from evalh.cache import JsonCache
 from evalh.ledger import (
+    INPUT_OVERHEAD_TOKENS,
     ApprovalRequired,
     BudgetedProvider,
     BudgetExceeded,
+    CapNotSet,
+    Experiment,
     Price,
+    SpendGuard,
+    SpendLog,
+    SpendLogError,
     UnpricedModel,
     approve,
+    call_worst_case_usd,
     cost_usd,
+    experiment_cap,
+    input_token_bound,
+    load_experiment,
     load_pricing,
     price_for,
+    remaining_usd,
     round_up_to_cent,
     summarise,
+    total_spent,
     worst_case_usd,
 )
 from evalh.models import Verdict
 from evalh.providers import CachedProvider, LLMResponse, ProviderError
 
 PRICING_JSON = Path(__file__).resolve().parents[1] / "pricing.json"
+EXPERIMENT_JSON = Path(__file__).resolve().parents[1] / "experiment.json"
 
 # Round numbers so every expected value below can be checked by hand.
 PRICE = Price(
@@ -109,10 +123,21 @@ def test_cost_usd_hand_computed() -> None:
 
 
 def test_worst_case_hand_computed() -> None:
-    # Pair 1: 2 + 3 = 5 chars; pair 2: 1 + 0 = 1 char. 6 input tokens bound in total.
-    # Input 6 x $10/Mtok = 6e-5; output 2 calls x 100 max_tokens x $30/Mtok = 6e-3.
+    # Pair 1: 2 + 3 = 5 bytes; pair 2: 1 + 0 = 1 byte; each call adds the fixed 64-token overhead.
+    # Input (6 + 2 x 64) = 134 tokens x $10/Mtok = 1.34e-3; output 2 x 100 x $30/Mtok = 6e-3.
+    assert INPUT_OVERHEAD_TOKENS == 64
     pairs = [("ab", "cde"), ("x", "")]
-    assert worst_case_usd(pairs, 100, PRICE) == pytest.approx(6e-5 + 6e-3)
+    assert worst_case_usd(pairs, 100, PRICE) == pytest.approx(1.34e-3 + 6e-3)
+
+
+def test_input_bound_counts_utf8_bytes_not_characters() -> None:
+    # An accented letter is one character but two bytes (and may be several tokens).
+    assert input_token_bound("", "\u00e9" * 100) == 200 + INPUT_OVERHEAD_TOKENS
+    assert input_token_bound("", "e" * 100) == 100 + INPUT_OVERHEAD_TOKENS
+    # CJK is three bytes per character; the old "tokens <= characters" bound was too low here.
+    text = "\u6f22" * 50
+    assert len(text) == 50 and input_token_bound("", text) == 150 + INPUT_OVERHEAD_TOKENS
+    assert call_worst_case_usd("", text, 0, PRICE) == pytest.approx(214 * 10 / 1e6)
 
 
 def test_worst_case_bounds_a_realistic_call() -> None:
@@ -144,9 +169,19 @@ def test_refuses_a_too_low_approval() -> None:
         approve(0.0123, 0.01)
 
 
-def test_accepts_the_printed_estimate_and_anything_above() -> None:
+def test_accepts_exactly_the_printed_estimate() -> None:
     assert approve(0.0123, 0.02) == 0.02
-    assert approve(0.0123, 0.05) == 0.02
+    assert approve(0.02, 0.02) == 0.02
+
+
+def test_refuses_an_approval_above_the_printed_estimate() -> None:
+    # A blank cheque is not an approval of this run.
+    with pytest.raises(ApprovalRequired, match=r"\$0\.05 is above.*\$0\.02"):
+        approve(0.0123, 0.05)
+    with pytest.raises(ApprovalRequired, match="above"):
+        approve(0.0123, 999)
+    with pytest.raises(ApprovalRequired, match="above"):
+        approve(0.0123, 0.03)
 
 
 def test_free_models_need_no_approval() -> None:
@@ -158,9 +193,10 @@ def test_free_models_need_no_approval() -> None:
 # ---------------------------------------------------------------------------
 # Spend guard
 # ---------------------------------------------------------------------------
-# One call: prompt of 100 chars, max_tokens 50 -> worst case (100*10 + 50*30)/1e6 = 0.0025.
+# One call: input bound 100 tokens, max_tokens 50 -> worst case (100*10 + 50*30)/1e6 = 0.0025.
 # Fixed usage 20 in / 10 out -> actual (20*10 + 10*30)/1e6 = 0.0005 per call.
-PROMPT = "a" * 100
+# The prompt is 36 bytes, so with the 64-token overhead the input bound is exactly 100 tokens.
+PROMPT = "a" * 36
 
 
 def test_guard_charges_actual_usage_not_the_worst_case() -> None:
@@ -175,7 +211,7 @@ def test_guard_stops_before_the_call_that_would_cross_the_cap() -> None:
     # Call k is allowed while 0.0005*k + 0.0025 <= 0.0059, i.e. k <= 6: seven calls, then stop.
     provider = BudgetedProvider(inner, PRICE, max_usd=0.0059, max_tokens_per_call=50)
     for i in range(7):
-        provider.complete(f"{PROMPT}{i}"[:100], max_tokens=50)
+        provider.complete(f"{i}" + PROMPT[1:], max_tokens=50)
     assert len(inner.calls) == 7
     with pytest.raises(BudgetExceeded, match="cap"):
         provider.complete(PROMPT, max_tokens=50)
@@ -237,7 +273,7 @@ def test_cache_hit_costs_nothing_and_never_reaches_the_guard(tmp_path: Path) -> 
     assert len(inner.calls) == 1
 
     with pytest.raises(BudgetExceeded):
-        stack.complete("b" * 100, max_tokens=50)
+        stack.complete("b" * 36, max_tokens=50)
     assert len(inner.calls) == 1
 
 
@@ -290,3 +326,192 @@ def test_summary_of_nothing() -> None:
     assert s["n_calls"] == 0
     assert s["latency_s"] == {"total": 0.0, "mean": None, "p50": None, "p95": None}
     assert s["cost_per_100_cases"] is None
+
+
+# ---------------------------------------------------------------------------
+# Experiment-wide cap: the spend log and already-spent
+# ---------------------------------------------------------------------------
+WORST = 0.0025  # one PROMPT call at max_tokens=50
+ACTUAL = 0.0005  # FakeInner's reported usage, 20 in / 10 out
+
+
+def read_log(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_every_live_call_is_logged_as_it_is_charged(tmp_path: Path) -> None:
+    log = SpendLog(tmp_path / "results" / "spend.jsonl")  # the directory does not exist yet
+    provider = BudgetedProvider(
+        FakeInner(),
+        PRICE,
+        1.0,
+        50,
+        spend_log=log,
+        judge_id="A-v1-haiku",
+        suite="A",
+        tag="smoke",
+    )
+    provider.complete(PROMPT, max_tokens=50)
+    provider.complete(PROMPT + "x", max_tokens=50)
+
+    rows = read_log(log.path)
+    assert len(rows) == 2
+    row = rows[0]
+    assert (row["judge_id"], row["suite"], row["tag"], row["model"]) == (
+        "A-v1-haiku",
+        "A",
+        "smoke",
+        "fake-model",
+    )
+    assert row["n_calls"] == 1
+    assert row["cost_usd"] == pytest.approx(ACTUAL)
+    assert row["worst_case_usd"] == pytest.approx(WORST)
+    assert row["basis"] == "usage"
+    assert row["timestamp"].endswith("+00:00")
+    assert log.total() == total_spent(log.path) == pytest.approx(2 * ACTUAL)
+
+
+def test_cached_replays_write_no_spend_rows(tmp_path: Path) -> None:
+    log = SpendLog(tmp_path / "spend.jsonl")
+    guard = BudgetedProvider(FakeInner(), PRICE, 1.0, 50, spend_log=log)
+    stack = CachedProvider(guard, JsonCache(tmp_path / "cache"))
+    stack.complete(PROMPT, max_tokens=50)
+    stack.complete(PROMPT, max_tokens=50)  # a hit
+    assert len(read_log(log.path)) == 1
+
+
+def test_a_refused_call_is_free_and_not_logged(tmp_path: Path) -> None:
+    log = SpendLog(tmp_path / "spend.jsonl")
+    provider = BudgetedProvider(FakeInner(), PRICE, 0.001, 50, spend_log=log)
+    with pytest.raises(BudgetExceeded):
+        provider.complete(PROMPT, max_tokens=50)
+    assert not log.path.exists() and provider.spent_usd == 0.0
+
+
+def test_the_cap_is_experiment_wide_across_runs(tmp_path: Path) -> None:
+    log = SpendLog(tmp_path / "spend.jsonl")
+    cap = 0.0059  # room for seven calls in total: the k-th needs ACTUAL * (k - 1) + WORST <= cap
+
+    first = BudgetedProvider(FakeInner(), PRICE, cap, 50, spend_log=log, judge_id="run-1")
+    for i in range(4):
+        first.complete(f"{i}" + PROMPT[1:], max_tokens=50)
+    assert total_spent(log.path) == pytest.approx(4 * ACTUAL)
+
+    # A second run starts from what the log already holds: only three more calls fit.
+    inner = FakeInner()
+    second = BudgetedProvider(
+        inner,
+        PRICE,
+        cap,
+        50,
+        already_spent_usd=total_spent(log.path),
+        spend_log=log,
+        judge_id="run-2",
+    )
+    assert second.guard.allowance_usd == pytest.approx(cap - 4 * ACTUAL)
+    second.complete("p" + PROMPT[1:], max_tokens=50)
+    second.complete("q" + PROMPT[1:], max_tokens=50)
+    second.complete("s" + PROMPT[1:], max_tokens=50)
+    with pytest.raises(BudgetExceeded, match="experiment cap"):
+        second.complete("r" + PROMPT[1:], max_tokens=50)
+    assert len(inner.calls) == 3
+    assert total_spent(log.path) == pytest.approx(7 * ACTUAL)
+    assert second.spent_usd == pytest.approx(7 * ACTUAL)
+    assert second.guard.run_spent_usd == pytest.approx(3 * ACTUAL)
+    assert remaining_usd(cap, log.path) == pytest.approx(cap - 7 * ACTUAL)
+
+
+def test_an_exhausted_experiment_allows_no_call() -> None:
+    inner = FakeInner()
+    provider = BudgetedProvider(inner, PRICE, 0.01, 50, already_spent_usd=0.0099)
+    with pytest.raises(BudgetExceeded):
+        provider.complete(PROMPT, max_tokens=50)
+    assert inner.calls == []
+    assert provider.guard.allowance_usd == pytest.approx(0.0001)
+
+
+def test_a_tighter_run_cap_applies_inside_the_experiment_cap() -> None:
+    inner = FakeInner()
+    guard = SpendGuard(PRICE, 1.0, 50, already_spent_usd=0.5, run_max_usd=0.0059)
+    provider = BudgetedProvider(inner, PRICE, 1.0, 50, already_spent_usd=0.5, run_max_usd=0.0059)
+    assert guard.allowance_usd == pytest.approx(0.0059)
+    for i in range(7):
+        provider.complete(f"{i}" + PROMPT[1:], max_tokens=50)
+    with pytest.raises(BudgetExceeded, match="run cap"):
+        provider.complete("z" + PROMPT[1:], max_tokens=50)
+
+
+class FailingInner(FakeInner):
+    def __init__(self, error: BaseException) -> None:
+        super().__init__()
+        self.error = error
+
+    def complete(self, prompt: str, **kwargs) -> LLMResponse:  # type: ignore[override]
+        self.calls.append(prompt)
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    "error", [ProviderError("timeout after billing"), RuntimeError("boom"), KeyboardInterrupt()]
+)
+def test_a_call_that_fails_after_sending_is_charged_its_worst_case(
+    tmp_path: Path, error: BaseException
+) -> None:
+    log = SpendLog(tmp_path / "spend.jsonl")
+    provider = BudgetedProvider(FailingInner(error), PRICE, 1.0, 50, spend_log=log)
+    with pytest.raises(type(error)):
+        provider.complete(PROMPT, max_tokens=50)
+    # The failure does not prove nothing was billed, so the worst case is charged.
+    assert provider.spent_usd == pytest.approx(WORST)
+    (row,) = read_log(log.path)
+    assert row["basis"] == "worst_case_error"
+    assert row["cost_usd"] == pytest.approx(WORST)
+
+
+def test_failed_calls_use_up_the_cap() -> None:
+    provider = BudgetedProvider(FailingInner(ProviderError("x")), PRICE, 0.0059, 50)
+    for i in range(2):  # 2 x 0.0025 = 0.005
+        with pytest.raises(ProviderError):
+            provider.complete(f"{i}" + PROMPT[1:], max_tokens=50)
+    with pytest.raises(BudgetExceeded):  # 0.005 + 0.0025 > 0.0059
+        provider.complete("z" + PROMPT[1:], max_tokens=50)
+
+
+def test_total_spent_of_a_missing_log_is_zero(tmp_path: Path) -> None:
+    assert total_spent(tmp_path / "nope.jsonl") == 0.0
+    assert remaining_usd(5.0, tmp_path / "nope.jsonl") == 5.0
+
+
+def test_remaining_is_never_negative(tmp_path: Path) -> None:
+    path = tmp_path / "spend.jsonl"
+    path.write_text(json.dumps({"cost_usd": 2.0}) + "\n", encoding="utf-8")
+    assert remaining_usd(1.0, path) == 0.0
+
+
+@pytest.mark.parametrize(
+    "bad", ["not json\n", '{"cost": 1}\n', '{"cost_usd": "x"}\n', '{"cost_usd": 1']
+)
+def test_an_unreadable_spend_log_fails_closed(tmp_path: Path, bad: str) -> None:
+    path = tmp_path / "spend.jsonl"
+    path.write_text(json.dumps({"cost_usd": 0.5}) + "\n" + bad, encoding="utf-8")
+    with pytest.raises(SpendLogError, match="line 2"):
+        total_spent(path)
+
+
+def test_experiment_config_ships_with_no_cap_set() -> None:
+    experiment = load_experiment(EXPERIMENT_JSON)
+    assert experiment.max_usd_total is None
+    assert experiment.note.startswith("TODO-OWNER")
+    with pytest.raises(CapNotSet, match="max_usd_total"):
+        experiment_cap(experiment)
+
+
+def test_experiment_cap_is_read_and_validated(tmp_path: Path) -> None:
+    path = tmp_path / "experiment.json"
+    path.write_text('{"max_usd_total": 2.5, "note": "n"}', encoding="utf-8")
+    assert experiment_cap(load_experiment(path)) == 2.5
+    assert load_experiment(path) == Experiment(2.5, "n")
+    for bad in ('{"max_usd_total": -1}', '{"max_usd_total": "5"}', '{"max_usd_total": true}'):
+        path.write_text(bad, encoding="utf-8")
+        with pytest.raises(ValueError, match="max_usd_total"):
+            load_experiment(path)

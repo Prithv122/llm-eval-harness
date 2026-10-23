@@ -61,6 +61,19 @@ class Verdict:
     latency_s: float = 0.0
     cached: bool = False
     error: str = ""
+    # Provenance. All default to "" so verdict files written before these fields existed load.
+    model: str = ""
+    """The model that actually answered (`LLMResponse.model`), which can differ from the
+    configured one: a hosted alias resolves to a dated snapshot."""
+    rubric_sha256: str = ""
+    """SHA-256 of the rubric's system text and prompt template as sent. Not the status line, so
+    approving a rubric does not change it and editing its wording does."""
+    created_at: str = ""
+    """UTC ISO time the model's reply was produced. For a cache hit it is when the cached
+    response was first created, not when it was replayed."""
+    error_kind: str = ""
+    """Why `label` is None: ``unparseable`` (the reply was not a strict verdict) or ``context``
+    (the prompt may have been cut to fit the context window). Empty for a real verdict."""
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -75,8 +88,10 @@ class Judge(Protocol):
     """Anything that turns a case into a verdict.
 
     `judge` must not raise for a bad model reply: an unparseable reply is a `Verdict` with
-    ``label=None`` and the reason in ``error``. It may raise for programming errors and for
-    `evalh.ledger.BudgetExceeded`, which stops a run.
+    ``label=None``, ``error_kind="unparseable"`` and the reason in ``error``. It does raise when
+    the run cannot go on: `evalh.providers.ProviderError` (no key, model down, retries exhausted)
+    and `evalh.ledger.BudgetExceeded` both stop the run, because an infrastructure failure is not
+    the judge disagreeing with a human and must never be scored as if it were.
     """
 
     @property

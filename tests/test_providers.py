@@ -5,16 +5,24 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from evalh import providers
+from evalh.cache import JsonCache
 from evalh.providers import (
     ANTHROPIC_URL,
     AnthropicProvider,
+    CachedProvider,
+    DuplicateKeyError,
     LLMProvider,
+    LLMResponse,
     ProviderError,
+    ReplayMiss,
+    extract_json,
 )
 
 GOOD = {
@@ -189,3 +197,89 @@ def test_non_transient_error_body_raises_at_once(monkeypatch: pytest.MonkeyPatch
     with pytest.raises(ProviderError, match="invalid_request_error"):
         AnthropicProvider("m", api_key="k").complete("hi")
     assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# CachedProvider: created_at and replay misses
+# ---------------------------------------------------------------------------
+class Echo:
+    name = "echo"
+    model = "echo-1"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, prompt: str, **kwargs: Any) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(text="ok", model="echo-1-dated", provider="echo", prompt_tokens=3)
+
+
+def test_cached_provider_stamps_and_keeps_created_at(tmp_path: Path) -> None:
+    inner = Echo()
+    cache = JsonCache(tmp_path)
+    live = CachedProvider(inner, cache).complete("p")
+    assert live.cached is False
+    assert live.created_at.endswith("+00:00")
+
+    (entry_file,) = tmp_path.rglob("*.json")
+    stored = json.loads(entry_file.read_text(encoding="utf-8"))["value"]
+    assert stored["created_at"] == live.created_at
+
+    hit = CachedProvider(inner, JsonCache(tmp_path), offline=True).complete("p")
+    assert hit.cached is True
+    assert hit.created_at == live.created_at  # when it was produced, not when it was replayed
+    assert hit.model == "echo-1-dated"
+    assert inner.calls == 1
+
+
+def test_an_entry_cached_before_created_at_existed_still_loads(tmp_path: Path) -> None:
+    inner = Echo()
+    cache = JsonCache(tmp_path)
+    provider = CachedProvider(inner, cache)
+    provider.complete("p")
+    (entry_file,) = tmp_path.rglob("*.json")
+    entry = json.loads(entry_file.read_text(encoding="utf-8"))
+    del entry["value"]["created_at"]
+    entry_file.write_text(json.dumps(entry), encoding="utf-8")
+
+    hit = CachedProvider(inner, JsonCache(tmp_path), offline=True).complete("p")
+    assert hit.cached is True and hit.created_at == "" and hit.text == "ok"
+
+
+def test_a_replay_miss_is_a_provider_error_that_never_calls_out(tmp_path: Path) -> None:
+    inner = Echo()
+    with pytest.raises(ReplayMiss, match="replay mode") as raised:
+        CachedProvider(inner, JsonCache(tmp_path), offline=True).complete("p")
+    assert isinstance(raised.value, ProviderError)
+    assert inner.calls == 0
+
+
+# ---------------------------------------------------------------------------
+# extract_json: strict duplicate keys
+# ---------------------------------------------------------------------------
+def test_duplicate_keys_are_rejected_only_when_asked() -> None:
+    text = '{"verdict": "pass", "reason": "x", "verdict": "fail"}'
+    assert extract_json(text)["verdict"] == "fail"  # default: last one wins, as before
+    with pytest.raises(DuplicateKeyError, match="verdict"):
+        extract_json(text, reject_duplicate_keys=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '```json\n{"a": 1, "a": 2}\n```',
+        'Sure: {"a": 1, "a": 2} done',
+        '{"a": 1, "a": 2,}',
+        '{"outer": {"a": 1, "a": 2}}',
+    ],
+)
+def test_duplicate_keys_are_rejected_through_every_repair(text: str) -> None:
+    with pytest.raises(ValueError, match="duplicate key"):
+        extract_json(text, reject_duplicate_keys=True)
+
+
+def test_strict_mode_accepts_ordinary_json() -> None:
+    assert extract_json('Here: {"a": 1, "b": {"a": 2}}', reject_duplicate_keys=True) == {
+        "a": 1,
+        "b": {"a": 2},
+    }

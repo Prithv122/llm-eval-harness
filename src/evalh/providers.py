@@ -8,6 +8,11 @@ what a judge needs. Changes from the source:
 - The OpenRouter referrer headers that named the source project are removed.
 - `MODEL_ARMS` / `build_provider` are replaced by this repo's own judge config.
 - `AnthropicProvider` is added (stdlib `urllib`, Messages API) as the hosted judge.
+- `ReplayMiss` (a `ProviderError`) marks a replay-mode cache miss, so a runner can tell "the
+  published run never made this call" from "the model could not be reached".
+- `LLMResponse.created_at` and a `CachedProvider` that stamps it, so a verdict can say when its
+  reply was produced even when it is replayed years later.
+- `extract_json(..., reject_duplicate_keys=True)` for strict verdict parsing.
 
 `CachedProvider` keys on everything that affects the output, and replay mode turns a cache
 miss into an error rather than a network call, so every published verdict replays offline.
@@ -21,7 +26,8 @@ import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 
 from .cache import JsonCache
@@ -35,7 +41,15 @@ DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
 
 class ProviderError(RuntimeError):
-    """A provider could not answer. Triggers the fallback chain."""
+    """A provider could not answer (no key, unreachable, retries exhausted, bad response shape).
+
+    There is no fallback chain in this repo: the judge lets it propagate and the run stops, so an
+    infrastructure failure is never scored as a judge disagreement.
+    """
+
+
+class ReplayMiss(ProviderError):
+    """Replay mode: this prompt is not in the cache, and replay must not call out."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +64,8 @@ class LLMResponse:
     completion_tokens: int = 0
     cached: bool = False
     finish_reason: str = ""
+    created_at: str = ""
+    """UTC ISO time the response was produced; empty on an entry cached before this field."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +76,7 @@ class LLMResponse:
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "finish_reason": self.finish_reason,
+            "created_at": self.created_at,
         }
 
     @classmethod
@@ -214,16 +231,20 @@ class OpenRouterProvider:
 
 @dataclass
 class OllamaProvider:
-    """Local Ollama. The offline fallback -- no key, no network egress."""
+    """Local Ollama: no key and no network egress, so a local judge costs nothing per call."""
 
     model_name: str = DEFAULT_OLLAMA_MODEL
     host: str | None = None
     timeout: float = 300.0
     num_ctx: int | None = None
-    """Context window sent with each call. `None` leaves the server's default, which is what every
-    committed cache entry was generated under. It is deliberately not part of the cache key: it
-    sets how much input fits, not what is asked, so a window large enough for the prompt gives the
-    same entry. A prompt longer than the window is silently cut at its start by Ollama."""
+    """Context window sent with each call; `None` leaves the server's default. Ollama cuts a prompt
+    longer than the window at its start without an error, so a judge compares the reported prompt
+    size with the window after the call (see `evalh.judges.RubricJudge`).
+
+    It is deliberately not part of the cache key: it sets how much input fits, not what is asked.
+    That is safe here only because every judge spec in this repo uses one value (8192). Changing a
+    spec's `num_ctx` must use a new cache directory, or `num_ctx` must be added to the key first;
+    otherwise entries made under the old window would be served for the new one."""
 
     def __post_init__(self) -> None:
         self.host = (self.host or os.environ.get("OLLAMA_HOST") or DEFAULT_OLLAMA_HOST).rstrip("/")
@@ -370,9 +391,17 @@ class AnthropicProvider:
         )
 
 
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 @dataclass
 class CachedProvider:
-    """Memoises completions on disk so published numbers replay offline."""
+    """Memoises completions on disk so published numbers replay offline.
+
+    The cached value carries `created_at`, the time the response was first produced. An entry
+    written before that field existed still loads, with an empty `created_at`.
+    """
 
     inner: LLMProvider
     cache: JsonCache
@@ -410,7 +439,7 @@ class CachedProvider:
         if hit is not None:
             return LLMResponse.from_dict(hit, cached=True)
         if self.offline:
-            raise ProviderError(
+            raise ReplayMiss(
                 "replay mode: this prompt is not in the cache, and replay must not "
                 "call out. Re-run without --replay to populate it."
             )
@@ -421,6 +450,7 @@ class CachedProvider:
             max_tokens=max_tokens,
             json_object=json_object,
         )
+        response = replace(response, created_at=response.created_at or _utc_now())
         self.cache.put(key, response.as_dict())
         return response
 
@@ -432,13 +462,29 @@ _FENCE = re.compile(r"`{3}(?:json)?\s*(.*?)`{3}", re.DOTALL)
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
 
 
-def extract_json(text: str) -> Any:
+class DuplicateKeyError(ValueError):
+    """A JSON object repeated a key. Python would silently keep the last value."""
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    seen: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in seen:
+            raise DuplicateKeyError(f"duplicate key {key!r} in JSON object")
+        seen[key] = value
+    return seen
+
+
+def extract_json(text: str, *, reject_duplicate_keys: bool = False) -> Any:
     """Parse JSON out of a model response, repairing the usual damage.
 
     In order of how often each actually happens with the free-tier models used
     here: a fenced code block; leading prose ("Here is the JSON:"); a trailing
     comma before a closing brace; and a trailing explanation after the object.
-    The repairs are deliberately conservative -- each is a *syntactic* fix that
+    With ``reject_duplicate_keys`` an object that repeats a key raises `DuplicateKeyError`
+    instead of quietly keeping the last value (llama models do emit two ``"verdict"`` keys,
+    and which one wins is then an accident of the parser). Off by default, so other callers
+    behave as before. The repairs are deliberately conservative -- each is a *syntactic* fix that
     cannot change which values are parsed. Nothing here guesses at missing
     fields; a response that is not recoverably JSON raises, and the caller
     counts it against that model's parse rate.
@@ -452,6 +498,7 @@ def extract_json(text: str) -> Any:
         candidates.append(fence.group(1))
     candidates.append(text)
 
+    hook = _no_duplicate_keys if reject_duplicate_keys else None
     for candidate in candidates:
         candidate = candidate.strip()
         for attempt in (candidate, _balanced_span(candidate)):
@@ -459,7 +506,7 @@ def extract_json(text: str) -> Any:
                 continue
             for repaired in (attempt, _TRAILING_COMMA.sub(r"\1", attempt)):
                 try:
-                    return json.loads(repaired)
+                    return json.loads(repaired, object_pairs_hook=hook)
                 except json.JSONDecodeError:
                     continue
     raise ValueError(f"no parseable JSON in response: {text[:200]!r}")

@@ -1,13 +1,13 @@
 """Secret lookup: the environment first, then the OS credential store.
 
-On this machine the credential store is Windows Credential Manager, filled once with
-``keyring set deepbrief ANTHROPIC_API_KEY``. One shared service name serves every project;
-set ``SECRETS_SERVICE`` to use a different one.
+The environment wins, so CI and hosted runners work unchanged. If it has no value, the OS
+credential store is asked through the optional `keyring` package (install it with the ``secrets``
+extra: ``uv sync --extra secrets``). The service name comes from ``SECRETS_SERVICE`` and falls back
+to ``DEFAULT_SERVICE``. Keyring is optional: if it is not installed, or the machine has no
+credential backend, a secret simply reads as "not set". Tests set ``SECRETS_NO_KEYRING=1`` so a
+key stored on the developer's machine can never turn a replay or "no key" test into a live call.
 
-The environment wins, so CI, Cloud Run and Hugging Face Spaces work unchanged. Keyring is an
-optional extra: if it is not installed, or the machine has no credential backend, a secret
-simply reads as "not set". Tests set ``SECRETS_NO_KEYRING=1`` so a key stored on the
-developer's machine can never turn a replay or "no key" test into a live call.
+Nothing here loads a ``.env`` file; export the variable in the shell that runs the command.
 """
 
 from __future__ import annotations

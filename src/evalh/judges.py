@@ -9,10 +9,13 @@ Two rules protect the experiment:
 
 - A rubric is `draft` until the owner sets `status: approved` in its first line. A live judge
   call on a draft is refused; replaying cached verdicts is always allowed.
-- There is no fallback. If the judge's model fails, the verdict fails (`label=None`, reason in
-  `error`); it is never answered by another model. Only `ProviderError` is turned into a verdict:
-  anything else, in particular a budget-exceeded error from the spend guard, propagates and
-  stops the run.
+- There is no fallback, and an infrastructure failure is not a judgement. If the judge's model
+  cannot be reached (`ProviderError`: no key, Ollama down, retries exhausted) or the spend guard
+  refuses (`BudgetExceeded`), the exception propagates and the run stops; it is never answered by
+  another model and never scored as a ``label=None`` verdict, which would read as the judge
+  disagreeing with a human. Only a model that answered badly gets ``label=None``: an unparseable
+  reply (``error_kind="unparseable"``), or a prompt that may have been cut to fit the context
+  window (``error_kind="context"``).
 
 `FakeJudge` exists so stats, the gate and the CLI can be tested with no model at all.
 """
@@ -20,9 +23,11 @@ Two rules protect the experiment:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .cache import JsonCache
@@ -31,18 +36,21 @@ from .providers import (
     AnthropicProvider,
     CachedProvider,
     LLMProvider,
+    LLMResponse,
     OllamaProvider,
     OpenRouterProvider,
-    ProviderError,
     extract_json,
-    is_replaying,
 )
 
 RUBRICS_DIR = Path(__file__).resolve().parents[2] / "rubrics"
 
+#: Name of the cache directory (a sibling of the live one) that holds every response obtained
+#: under a rubric that was not approved. See `cache_dir_for`.
+DRAFT_CACHE_NAME = "llm-draft"
+
 # The fields of `Case.input` each suite's rubric may use. Anything else in `input` is not shown.
 SUITE_FIELDS: dict[str, tuple[str, ...]] = {
-    "A": ("section", "setting"),
+    "A": ("section", "setting", "heading_path"),
     "B": ("question", "passages", "answer"),
 }
 
@@ -69,6 +77,20 @@ class Rubric:
     @property
     def approved(self) -> bool:
         return self.status == "approved"
+
+    @property
+    def sha256(self) -> str:
+        """Hash of exactly what is sent: the system text and the prompt template.
+
+        The status line is not part of it. Approving a rubric rewrites only that line, so the hash
+        is the same before and after approval; editing the wording changes it.
+        """
+        blob = json.dumps(
+            {"system": self.system, "prompt": self.prompt_template},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def load_rubric(stem: str, rubrics_dir: Path | None = None) -> Rubric:
@@ -121,13 +143,17 @@ class JudgeSpec:
     num_ctx: int | None = 8192
     """Ollama context window. The server default is small, and Ollama cuts an over-long prompt at
     its start without an error, which would drop the passages a suite-B judge is meant to read.
-    The CLI refuses a run whose longest prompt might not fit. Ignored by hosted providers."""
+    The CLI refuses a run whose longest prompt might not fit, and `RubricJudge` checks the prompt
+    size Ollama reports after each call. Ignored by hosted providers. Every spec uses one value
+    and `num_ctx` is not in the cache key: change it only with a new cache directory."""
 
 
 QWEN_7B = "qwen2.5:7b-instruct-q3_K_M"
 LLAMA_3B = "llama3.2:3b"
-# Placeholder: the owner confirms the hosted judge model (and pins its price in pricing.json)
-# before any hosted call. Changing it is a one-line edit here; the model is part of the cache key.
+# Placeholder: before any hosted call the owner replaces this with a DATED SNAPSHOT id (an alias
+# can move to a newer model between runs) and pins that model's price in pricing.json under
+# "anthropic:<this id>". Changing it is a one-line edit here; the model is part of the cache key,
+# and `Verdict.model` records which model actually answered.
 HOSTED_JUDGE_MODEL = "claude-haiku-4-5"
 
 
@@ -159,10 +185,11 @@ def parse_verdict(text: str) -> tuple[bool | None, str, str]:
 
     Strict on purpose: the reply must contain a JSON object whose ``verdict`` is the string
     ``pass`` or ``fail`` (case and surrounding spaces ignored). A boolean, a different word, a
-    missing key or no JSON at all is unparseable, counted in its own column and never coerced.
+    missing key, a repeated key (llama emits two ``"verdict"`` keys, and which one a parser keeps
+    is an accident) or no JSON at all is unparseable, counted in its own column and never coerced.
     """
     try:
-        data = extract_json(text)
+        data = extract_json(text, reject_duplicate_keys=True)
     except ValueError as exc:
         return None, "", f"unparseable: {exc}"
     if not isinstance(data, dict):
@@ -208,26 +235,53 @@ class RubricJudge:
         prompt = self.rubric.prompt_template.format(**{name: case.input[name] for name in fields})
         return self.rubric.system, prompt
 
-    def judge(self, case: Case) -> Verdict:
-        system, prompt = self.render(case)
-        try:
-            response = self.provider.complete(
-                prompt,
-                system=system,
-                temperature=self.spec.temperature,
-                max_tokens=self.spec.max_tokens,
-                json_object=True,
-            )
-        except ProviderError as exc:
-            # In replay a cache miss means the published run did not make this call. Recording it
-            # as a failed verdict would quietly change a replayed number, so it stops the run.
-            if is_replaying(self.provider):
-                raise
-            return Verdict(
-                case_id=case.case_id, judge_id=self.judge_id, label=None, error=f"provider: {exc}"
-            )
+    def _context_cut(self, response: LLMResponse) -> str:
+        """Why the prompt may have been truncated, or "" when it fits (Ollama only).
 
-        label, reason, error = parse_verdict(response.text)
+        Ollama cuts an over-long prompt at its start and still answers. Its reported prompt size
+        then sits at the window, so a size within ``max_tokens`` of the window is treated as cut.
+        """
+        spec = self.spec
+        if spec.provider != "ollama" or spec.num_ctx is None:
+            return ""
+        if response.prompt_tokens < spec.num_ctx - spec.max_tokens:
+            return ""
+        return (
+            f"context: prompt used {response.prompt_tokens} tokens of num_ctx {spec.num_ctx} "
+            f"(max_tokens {spec.max_tokens}), so it may have been truncated"
+        )
+
+    def judge(self, case: Case) -> Verdict:
+        """Ask the model and parse the answer strictly.
+
+        `ProviderError` and `BudgetExceeded` are not caught: an infrastructure failure stops the
+        run instead of becoming a scored verdict. A context-window overflow is decided after the
+        call and recorded as ``label=None, error_kind="context"`` rather than raised. It is a
+        property of this one case's input (a fixed prompt on a fixed window), the same on every
+        replay, so one long case is counted in its own column like an unparseable reply, and the
+        other cases still run. A raise would stop a whole run for it and, because the call has
+        already been made, waste the paid response.
+        """
+        system, prompt = self.render(case)
+        response = self.provider.complete(
+            prompt,
+            system=system,
+            temperature=self.spec.temperature,
+            max_tokens=self.spec.max_tokens,
+            json_object=True,
+        )
+
+        label: bool | None
+        reason, error, kind = "", "", ""
+        cut = self._context_cut(response)
+        if cut:
+            label, error, kind = None, cut, "context"
+        else:
+            label, reason, error = parse_verdict(response.text)
+            kind = "unparseable" if error else ""
+        created_at = response.created_at
+        if not created_at and not response.cached:
+            created_at = datetime.now(UTC).isoformat(timespec="seconds")
         return Verdict(
             case_id=case.case_id,
             judge_id=self.judge_id,
@@ -239,6 +293,10 @@ class RubricJudge:
             latency_s=response.latency_s,
             cached=response.cached,
             error=error,
+            model=response.model,
+            rubric_sha256=self.rubric.sha256,
+            created_at=created_at,
+            error_kind=kind,
         )
 
 
@@ -254,6 +312,22 @@ def make_provider(spec: JudgeSpec) -> LLMProvider:
     if spec.provider == "anthropic":
         return AnthropicProvider(model_name=spec.model)
     raise ValueError(f"no concrete provider for {spec.provider!r} (judge {spec.judge_id})")
+
+
+def cache_dir_for(cache_dir: Path, rubric: Rubric) -> Path:
+    """Where this rubric's responses live: ``cache_dir`` if approved, else ``../llm-draft``.
+
+    Approving a rubric rewrites only its status line, and the status line is not in the prompt,
+    so the cache key of a draft-run response is identical to the key the approved rubric will
+    produce. Sharing one directory would let a dry run made under draft wording seed the
+    confirmatory run with answers the owner never approved, and the confirmatory run would report
+    them as its own cache hits. Keeping drafts in a separate directory (rather than adding the
+    status to the key) leaves every confirmatory key and the committed replay bundle untouched:
+    only ``cache_dir`` is exported, so draft entries can never reach the bundle either.
+    """
+    if rubric.approved:
+        return Path(cache_dir)
+    return Path(cache_dir).parent / DRAFT_CACHE_NAME
 
 
 def build_judge(
@@ -273,7 +347,9 @@ def build_judge(
     replaces the concrete provider and exists for tests.
 
     Refuses a live call (``offline=False``) on a rubric that is not approved unless
-    ``allow_draft`` is set. Replay is always allowed: it spends nothing.
+    ``allow_draft`` is set. Replay is always allowed: it spends nothing. A rubric that is not
+    approved reads and writes ``<cache_dir>/../llm-draft`` instead of ``cache_dir`` (see
+    `cache_dir_for`), so a draft run never seeds a confirmatory one.
     """
     try:
         spec = JUDGE_SPECS[judge_id]
@@ -289,7 +365,8 @@ def build_judge(
 
     provider = inner if inner is not None else make_provider(spec)
     guarded = wrap(provider) if wrap is not None else provider
-    cached = CachedProvider(guarded, JsonCache(cache_dir, offline=offline), offline=offline)
+    root = cache_dir_for(cache_dir, rubric)
+    cached = CachedProvider(guarded, JsonCache(root, offline=offline), offline=offline)
     return RubricJudge(spec, cached, rubrics_dir=rubrics_dir)
 
 
@@ -333,8 +410,10 @@ class FakeJudge:
     def judge(self, case: Case) -> Verdict:
         label: bool | None
         error = ""
+        error_kind = ""
         if self._judge_id == "fake-unparseable":
             label, error = None, "fake: unparseable by construction"
+            error_kind = "unparseable"
         elif self._judge_id == "fake-always-pass":
             label = True
         elif self._judge_id == "fake-random":
@@ -351,6 +430,7 @@ class FakeJudge:
             label=label,
             reason=self._judge_id,
             error=error,
+            error_kind=error_kind,
         )
 
 

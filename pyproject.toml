@@ -22,6 +22,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/evalh"]
 
+[project.optional-dependencies]
+# Read API keys from the OS credential store. The environment is always read first.
+secrets = ["keyring>=25"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
