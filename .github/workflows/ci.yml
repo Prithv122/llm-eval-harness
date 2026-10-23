@@ -9,6 +9,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # A stored key must never turn a test into a live model call.
+      SECRETS_NO_KEYRING: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -30,3 +33,7 @@ jobs:
 
       - name: Test
         run: uv run pytest --cov=src --cov-report=term-missing
+
+      # Replay-only CLI steps go here (no step below may call a model):
+      #   - the case-count check
+      #   - the regression gate on the synthetic fixtures in tests/fixtures/gate

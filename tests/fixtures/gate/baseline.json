@@ -1,0 +1,259 @@
+{
+  "suite": "B",
+  "judge_id": "synthetic-judge",
+  "source": "synthetic fixture: 63 cases, 50 pass",
+  "verdicts": [
+    {
+      "case_id": "synthetic-B-000",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-001",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-002",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-003",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-004",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-005",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-006",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-007",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-008",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-009",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-010",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-011",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-012",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-013",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-014",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-015",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-016",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-017",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-018",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-019",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-020",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-021",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-022",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-023",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-024",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-025",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-026",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-027",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-028",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-029",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-030",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-031",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-032",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-033",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-034",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-035",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-036",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-037",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-038",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-039",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-040",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-041",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-042",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-043",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-044",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-045",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-046",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-047",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-048",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-049",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-050",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-051",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-052",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-053",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-054",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-055",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-056",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-057",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-058",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-059",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-060",
+      "label": false
+    },
+    {
+      "case_id": "synthetic-B-061",
+      "label": true
+    },
+    {
+      "case_id": "synthetic-B-062",
+      "label": true
+    }
+  ]
+}
