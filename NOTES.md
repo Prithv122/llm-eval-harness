@@ -24,8 +24,33 @@ Working notes: what broke, what I tried, why X over Y.
   a run whose longest prompt might not fit (characters / 3 + reply budget).
 - **Found:** git on this machine converts line endings on checkout, and the suite-A loader checks exact
   section lengths. `.gitattributes` pins LF.
-- **Baseline:** rule A (name in a table row or backticked at line start) gets kappa 0.089 [-0.072, 0.247]
+- **Baseline:** rule A (name in a table row or backticked at line start) gets kappa 0.089 [-0.072, 0.247] (per-case CI; the cluster CI adopted after review is [-0.255, 0.331])
   on suite A. The bar an LLM judge has to clear is low; the 0.60 lower bound is not.
+
+### 2026-10-23 — independent review before any live call, and the fixes
+
+A fresh-context review of the whole harness found problems that would have made the eventual numbers
+wrong or easy to over-read. All fixed before any judge ran:
+
+- **CI too narrow.** Cases share a section (A) or a question (B). Resampling cases one by one gave the rule
+  baseline [-0.072, 0.247]; resampling sections gives about [-0.26, 0.34]. The cluster bootstrap is now the
+  pre-registered primary CI.
+- **"Beats the rule" had no code.** Added a paired cluster bootstrap of the kappa difference.
+- **Labels and rubric disagreed on suite B.** The sheet ignored citation markers, the v2 rubric failed on
+  them, and neither defined refusals. One definition now feeds both; refusals wait on the owner.
+- **3 suite-B "refusals" are not the model's.** production-rag served its fixed refusal sentence in place
+  of replies it could not parse; they are flagged and get a sensitivity row (n = 60).
+- **The gate was unpaired and could not compare models.** Case ids carry the model arm, so a cross-model
+  gate failed validation, and CI read that exit 2 as a trip. The gate is now an exact paired McNemar test,
+  runs can be keyed by question, CI asserts exit code 1, and a swapped-answer set (56 cases, unsupported by
+  construction) is the mechanism test. Best case, the gate needs 6 of 21 or 7 of 63 cases to regress
+  before it can fire, so a 3-case gap between production-rag's models is below what it can see.
+- **Outages would have scored as disagreements; smoke runs would have overwritten full runs; the spend cap
+  was per command.** Provider errors now stop the run; smoke and partial runs get their own files; one
+  experiment-wide cap with a spend log and exact-cent approval.
+- **Draft runs could seed the confirmatory cache.** Approving a rubric only edits its status line, so draft
+  runs now use a separate cache; every verdict records the answering model, rubric hash and time.
+- **Suite A judges saw less than the labeller.** They now see the heading path too.
 
 ## Rejected approaches
 

@@ -18,13 +18,13 @@ hosted judge), content-addressed JSON cache with replay, numpy for the bootstrap
 
 ## Layout and contracts
 
-- `models.py`: `Case`, `Verdict`, `Judge` protocol, JSONL helpers. Label `True` = good class,
-  `False` = bad class, `None` = unlabelled or unparseable (never coerced).
-- `cases.py` loaders + `baselines.py` deterministic rule judges · `judges.py` rubric and fake
-  judges · `ledger.py` pricing, cost, spend guard · `stats.py` agreement · `gate.py` regression
-  gate · `report.py` markdown tables · `cli.py` (`evalh`).
-- Data: `data/suite_a/`, `data/suite_b/` (vendored, with attribution), `data/cases/{A,B}.jsonl`,
-  human labels for B in `labels/answer_labels.jsonl`, verdicts in `results/verdicts/`.
+- `models.py`: `Case`, `Verdict`, `Judge`, JSONL. Label `True` = good class, `False` = bad,
+  `None` = unlabelled or unparseable (never coerced).
+- `cases.py` · `baselines.py` rules · `judges.py` · `ledger.py` spend guard · `stats.py` · `gate.py` ·
+  `report.py` · `cli.py` (`evalh`).
+- Data: `data/suite_{a,b}/` (vendored), `data/cases/{A,B,B_swap}.jsonl` (B_swap: answers swapped
+  between questions), `labels/{answer_labels.jsonl,item_map.json}`, `experiment.json` (spend cap),
+  `results/{verdicts,drafts}/`, `results/spend.jsonl`.
 
 ## Acceptance criteria
 

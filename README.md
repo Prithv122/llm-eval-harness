@@ -2,7 +2,7 @@
 
 > Treat the LLM judge as a model under test: measure its agreement with human labels, then gate CI on it only if it earns it.
 
-**Status:** harness built and tested; **no LLM judge has been run yet.** The rubrics are drafts and the
+**Status:** harness built, independently reviewed and tested; **no LLM judge has been run yet.** The rubrics are drafts and the
 pre-registration (`PREREG.md`) is frozen before the first live call. The only numbers below are from
 deterministic baselines.
 **Stack:** Python 3.12 · stdlib `urllib` providers (local Ollama, one hosted judge) · content-addressed
@@ -66,14 +66,14 @@ and the spend guard · `runner.py` · `stats.py` · `gate.py` · `report.py` · 
 
 ## 5. Results
 
-**No LLM judge has been run yet.** Deterministic baselines on suite A (10,000 bootstrap resamples, seed 42):
+**No LLM judge has been run yet.** Deterministic baselines on suite A (cluster bootstrap over the 45 sections, 10,000 resamples, seed 42):
 
 | Judge | Raw agreement | Kappa [95% CI] | Bad-class recall |
 |---|---|---|---|
 | Majority class ("documents") | 0.711 | 0.000 | 0.000 |
-| Rule A: name in a table row or backticked at line start | 0.474 | 0.089 [-0.072, 0.247] | 0.773 |
+| Rule A: name in a table row or backticked at line start | 0.474 | 0.089 [-0.255, 0.331] | 0.773 |
 
-Suite B has no human labels yet. At n = 76 and 63, a kappa CI is roughly +/-0.2 wide; that is stated next
+Suite B has no human labels yet. At n = 76 and 63, with cases clustered by section or question, a kappa CI is roughly +/-0.3 wide; that is stated next
 to every kappa once judges have run.
 
 ## 6. How to run
@@ -89,9 +89,32 @@ uv run evalh cases build --check
 uv run evalh agree --suite A --judge rule-a --judge majority-pass
 ```
 
+Every command reads and writes files in the repo, so each step can be inspected and re-run alone.
+
+| Step | Command | What it does |
+|---|---|---|
+| Cases | `evalh cases build [--check]` | builds `data/cases/{A,B,B_swap}.jsonl` (A=76, B=63, B_swap=56); `--check` compares all three files with a fresh build and writes nothing. B_swap is suite B with every answer moved to another question, so it is unsupported by construction |
+| Labels | `evalh worksheet`, then `evalh worksheet import` | writes the blind sheet for B, a blank `labels/answer_labels.jsonl` and `labels/item_map.json` (item id to case id); `import` copies the marks back. Re-run `cases build` afterwards |
+| Judge | `evalh judge run --suite {A,B} --judge ID` | writes `results/verdicts/<suite>/<judge>.jsonl` plus a meta file. `--set swap` judges B_swap (tag `swap`), `--subset NAME` a sensitivity subset, `--limit N` a smoke run (tag `smoke`, never a result), `--replay` answers from the cache only and a miss stops the run |
+| Draft rubrics | `--allow-draft` | a rubric whose first line is not `status: approved` is a draft: a live call is refused without the flag, and with it the verdicts go to `results/drafts/` and the cache to `.cache/llm-draft`; neither is ever read as a result |
+| Hosted judge | `--approve-usd X` and optionally `--max-usd Y` | needs a pinned price in `pricing.json` and `max_usd_total` in `experiment.json` (the cap for every hosted call together). The run prints its worst-case estimate, the cap, what `results/spend.jsonl` already holds and what remains, and starts only when `X` equals the printed estimate to the cent. `--max-usd` is an optional tighter cap for one run; reaching either cap stops the run and is recorded, never switching model |
+| Agreement | `evalh agree --suite S --judge ID [--judge ID2] [--vs ID] [--set swap] [--subset NAME]` | strict and parsed kappa, PABAK, AC1, bad-class precision and recall and the confusion table. The CI is a cluster bootstrap (whole sections for A, whole questions for B; `--no-cluster` resamples single cases). `--vs` adds a paired kappa-difference table against another judge, for example a rule. Refuses a run that did not complete unless `--allow-partial` |
+| Rank | `evalh rank --judge ID` | suite B: pass rate per production-rag arm by the judge and by the human labels on the same cases, the two orderings and Kendall tau. With 3 arms only an exact match and the sign mean anything |
+| Cost | `evalh cost --suite S --judge ID` | tokens, latency and dollar cost per 100 cases from the recorded verdicts |
+| Gate | `evalh gate-input ... --out run.json`, then `evalh gate --baseline a.json --candidate b.json` | `gate-input` turns one judge's verdicts into a run file (rubric hash and model come from the verdicts); `--arm ARM` keeps one arm and keys the cases by question, so two arms can be compared. `gate` is a paired exact McNemar test by default (`--mode band` for the bootstrap band), exit 0 pass, 1 regression, 2 invalid input |
+
+The mechanism test is the swapped set against the main run of the same arm, both keyed by question and
+judged by the same judge. It must trip, and an identical rerun must pass:
+
+```bash
+uv run evalh gate-input --suite B --judge rule-b-cited-gold --arm ollama-qwen --exclude-refusals --out base.json
+uv run evalh gate-input --suite B --judge rule-b-cited-gold --arm ollama-qwen --set swap --out cand.json
+uv run evalh gate --baseline base.json --candidate cand.json
+```
+
 Live judge runs need [Ollama](https://ollama.com) with `qwen2.5:7b-instruct-q3_K_M` and `llama3.2:3b`, or,
-for the hosted judge, `ANTHROPIC_API_KEY` in the environment, a pinned price in `pricing.json`, and
-`--max-usd` plus `--approve-usd` equal to the printed worst-case estimate.
+for the hosted judge, `ANTHROPIC_API_KEY` in the environment. The committed replay bundle
+(`evalh cache import`) answers every judge call offline.
 
 ## 7. What I'd change at 100x scale
 
