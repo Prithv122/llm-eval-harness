@@ -1,0 +1,20 @@
+{
+  "anthropic:claude-haiku-4-5": {
+    "input_usd_per_mtok": null,
+    "output_usd_per_mtok": null,
+    "pinned_on": null,
+    "source": "TODO-OWNER: pin from the provider's pricing page"
+  },
+  "ollama:llama3.2:3b": {
+    "input_usd_per_mtok": 0.0,
+    "output_usd_per_mtok": 0.0,
+    "pinned_on": null,
+    "source": "local, no per-token price"
+  },
+  "ollama:qwen2.5:7b-instruct-q3_K_M": {
+    "input_usd_per_mtok": 0.0,
+    "output_usd_per_mtok": 0.0,
+    "pinned_on": null,
+    "source": "local, no per-token price"
+  }
+}
