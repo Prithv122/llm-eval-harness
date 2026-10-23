@@ -676,7 +676,12 @@ def cmd_gate_input(args: argparse.Namespace) -> int:
             rubric_sha256=rubric,
             model=model,
         )
-        if key:
+        if key == "pair":
+            # A swapped case is keyed by the answer slot it replaced, so main and swap line up
+            # case for case across all three arms.
+            mapping = {c.case_id: str(c.meta.get("swap_of", c.case_id)) for c in cases}
+            run = gate.rekey(run, mapping, key=key)
+        elif key:
             run = gate.rekey(run, {c.case_id: str(c.meta[key]) for c in cases}, key=key)
     except gate.InvalidGateInput as exc:
         raise SystemExit(f"cannot build a gate input: {exc}") from None
@@ -816,7 +821,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gate_input.add_argument("--arm", help="keep one production-rag arm; implies --key qid")
     gate_input.add_argument(
-        "--key", choices=("qid",), help="key the run by question id instead of case id"
+        "--key",
+        choices=("qid", "pair"),
+        help="key by question id, or by answer slot ('pair': a swapped case takes the id of "
+        "the case it replaced, so the swap set gates against the main set across all arms)",
     )
     gate_input.add_argument(
         "--exclude-refusals",

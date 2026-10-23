@@ -50,19 +50,29 @@ def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (work / "labels").mkdir()
     shutil.copy(REPO / "labels" / "README.md", work / "labels" / "README.md")
     shutil.copy(REPO / "pricing.json", work / "pricing.json")
-    shutil.copy(REPO / "experiment.json", work / "experiment.json")  # the cap is null
+    shutil.copy(REPO / "experiment.json", work / "experiment.json")
     monkeypatch.chdir(work)
     return work
 
 
 @pytest.fixture
 def approved_rubrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Approved copies of the rubrics, so a live run is allowed. The committed ones are drafts."""
+    """Approved copies of the rubrics, so a live run is allowed whatever the committed status."""
+    return _rubric_copies(tmp_path, monkeypatch, "approved")
+
+
+@pytest.fixture
+def draft_rubrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Draft copies of the rubrics, for the draft-run guard (the committed ones are approved)."""
+    return _rubric_copies(tmp_path, monkeypatch, "draft")
+
+
+def _rubric_copies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str) -> Path:
     target = tmp_path / "rubrics"
     target.mkdir()
     for path in (REPO / "rubrics").glob("*.md"):
-        text = path.read_text(encoding="utf-8").replace("status: draft", "status: approved", 1)
-        (target / path.name).write_text(text, encoding="utf-8")
+        _, _, rest = path.read_text(encoding="utf-8").partition("\n")
+        (target / path.name).write_text(f"status: {status}\n{rest}", encoding="utf-8")
     monkeypatch.setattr(judges, "RUBRICS_DIR", target)
     return target
 
@@ -138,8 +148,8 @@ def hosted_provider(**kwargs) -> RecordingProvider:
     return RecordingProvider(name="anthropic", model=HOSTED_JUDGE_MODEL, **kwargs)
 
 
-def set_hosted_price(work: Path, input_usd: float, output_usd: float) -> None:
-    """TEST-ONLY price for the hosted judge. The committed `pricing.json` has no pinned price."""
+def set_hosted_price(work: Path, input_usd: float | None, output_usd: float | None) -> None:
+    """TEST-ONLY price for the hosted judge (`None` unpins it), whatever `pricing.json` holds."""
     path = work / "pricing.json"
     pricing = json.loads(path.read_text(encoding="utf-8"))
     entry = pricing[f"anthropic:{HOSTED_JUDGE_MODEL}"]
@@ -150,7 +160,7 @@ def set_hosted_price(work: Path, input_usd: float, output_usd: float) -> None:
 
 
 def set_cap(work: Path, cap: float | None) -> None:
-    """TEST-ONLY experiment cap. The committed `experiment.json` has none."""
+    """TEST-ONLY experiment cap (`None` = not set), whatever `experiment.json` holds."""
     (work / "experiment.json").write_text(json.dumps({"max_usd_total": cap}), encoding="utf-8")
 
 
@@ -544,6 +554,28 @@ def test_the_swapped_answer_set_trips_the_gate_and_an_identical_pair_passes(
     assert "PASS" in capsys.readouterr().out
 
 
+def test_pair_key_gates_the_swap_set_against_all_three_arms(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The pre-registered form: 56 main answers vs their 56 swapped slots, across the arms."""
+    main_cases = read_cases(workdir / "data" / "cases" / "B.jsonl")
+    swap_cases = read_cases(workdir / "data" / "cases" / "B_swap.jsonl")
+    write_run(workdir, "B", OLLAMA_B, [verdict_for(c, OLLAMA_B, True) for c in main_cases])
+    write_run(
+        workdir, "B", OLLAMA_B, [verdict_for(c, OLLAMA_B, False) for c in swap_cases], tag="swap"
+    )
+    base, cand = workdir / "base.json", workdir / "cand.json"
+    common = ["gate-input", "--suite", "B", "--judge", OLLAMA_B, "--key", "pair"]
+    assert cli.main([*common, "--exclude-refusals", "--out", str(base)]) == 0
+    assert cli.main([*common, "--set", "swap", "--out", str(cand)]) == 0
+    baseline, candidate = gate.load_run(base), gate.load_run(cand)
+    assert baseline.n == candidate.n == 56
+    assert set(baseline.labels) == set(candidate.labels)
+    capsys.readouterr()
+    assert cli.main(["gate", "--baseline", str(base), "--candidate", str(cand)]) == 1
+    assert cli.main(["gate", "--baseline", str(base), "--candidate", str(base)]) == 0
+
+
 def test_the_mechanism_test_runs_offline_with_the_rule_judge(workdir: Path) -> None:
     """rule-b-cited-gold reads `cited_gold`, which a swapped answer does not have: it must trip."""
     base, cand = _gate_inputs(workdir, "rule-b-cited-gold")
@@ -813,7 +845,7 @@ def test_hosted_judge_without_a_pinned_price_is_refused(
     provider = RecordingProvider()
     use_provider(monkeypatch, provider)
     set_cap(workdir, 5.0)
-    # pricing.json is the committed one: the hosted price is null.
+    set_hosted_price(workdir, None, None)
     with pytest.raises(SystemExit, match="Pin the price"):
         cli.main(hosted_args("--max-usd", "1", "--approve-usd", "1"))
     assert provider.calls == []
@@ -822,7 +854,8 @@ def test_hosted_judge_without_a_pinned_price_is_refused(
 def test_hosted_judge_needs_an_experiment_cap(
     workdir: Path, approved_rubrics: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    set_hosted_price(workdir, 1.0, 5.0)  # test-only price; experiment.json keeps its null cap
+    set_hosted_price(workdir, 1.0, 5.0)
+    set_cap(workdir, None)
     provider = hosted_provider()
     use_provider(monkeypatch, provider)
     with pytest.raises(SystemExit, match="max_usd_total"):
@@ -987,7 +1020,7 @@ def test_spend_accumulates_across_runs_and_the_next_allowance_shrinks(
 # 7. draft-rubric guard
 # ---------------------------------------------------------------------------
 def test_live_run_on_a_draft_rubric_is_refused_before_any_call(
-    workdir: Path, monkeypatch: pytest.MonkeyPatch
+    workdir: Path, draft_rubrics: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     provider = RecordingProvider()
     use_provider(monkeypatch, provider)
@@ -1000,7 +1033,10 @@ def test_live_run_on_a_draft_rubric_is_refused_before_any_call(
 
 
 def test_a_draft_rubric_dry_run_is_written_apart_and_never_read_as_a_result(
-    workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    workdir: Path,
+    draft_rubrics: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     provider = RecordingProvider()
     use_provider(monkeypatch, provider)
@@ -1037,7 +1073,7 @@ def test_a_context_window_too_small_for_the_prompts_is_refused(
 
 
 def test_the_longest_suite_b_prompt_fits_the_default_context_window(
-    workdir: Path, monkeypatch: pytest.MonkeyPatch
+    workdir: Path, draft_rubrics: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The fit check must not refuse the real suite-B runs on the default 8192-token window."""
     provider = RecordingProvider()
