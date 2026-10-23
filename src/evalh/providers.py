@@ -7,6 +7,7 @@ what a judge needs. Changes from the source:
   another model mid-run: a silent fallback would attribute one model's verdicts to another.
 - The OpenRouter referrer headers that named the source project are removed.
 - `MODEL_ARMS` / `build_provider` are replaced by this repo's own judge config.
+- `AnthropicProvider` is added (stdlib `urllib`, Messages API) as the hosted judge.
 
 `CachedProvider` keys on everything that affects the output, and replay mode turns a cache
 miss into an error rather than a network call, so every published verdict replays offline.
@@ -27,6 +28,8 @@ from .cache import JsonCache
 from .secret_store import get_secret
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_VERSION = "2023-06-01"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:7b-instruct-q3_K_M"
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
@@ -270,6 +273,100 @@ class OllamaProvider:
             prompt_tokens=int(data.get("prompt_eval_count") or 0),
             completion_tokens=int(data.get("eval_count") or 0),
             finish_reason=str(data.get("done_reason") or ""),
+        )
+
+
+@dataclass
+class AnthropicProvider:
+    """Anthropic Messages API, over stdlib `urllib` like the other providers.
+
+    `json_object` is accepted so the call signature matches the other providers and is ignored:
+    the Messages API has no JSON mode, so the judge prompt itself asks for a JSON object.
+    Only transient failures are retried (HTTP 429, 5xx, an overloaded error body); a 400 or 401
+    fails at once, because retrying a bad request or a bad key only costs time.
+    """
+
+    model_name: str
+    api_key: str | None = None
+    timeout: float = 120.0
+    max_retries: int = 2
+    backoff_s: float = 1.0
+    url: str = ANTHROPIC_URL
+
+    def __post_init__(self) -> None:
+        self.api_key = self.api_key or get_secret("ANTHROPIC_API_KEY") or ""
+
+    @property
+    def name(self) -> str:
+        return "anthropic"
+
+    @property
+    def model(self) -> str:
+        return self.model_name
+
+    @staticmethod
+    def _is_transient(exc: ProviderError) -> bool:
+        match = re.match(r"HTTP (\d{3})", str(exc))
+        if match:
+            code = int(match.group(1))
+            return code == 429 or code >= 500
+        message = str(exc).lower()
+        return any(marker in message for marker in ("overloaded", "rate_limit", "api_error"))
+
+    def complete(
+        self,
+        prompt: str,
+        *,
+        system: str = "",
+        temperature: float = 0.0,
+        max_tokens: int = 1024,
+        json_object: bool = False,
+    ) -> LLMResponse:
+        if not self.api_key:
+            raise ProviderError("ANTHROPIC_API_KEY is not set")
+
+        payload: dict[str, Any] = {
+            "model": self.model_name,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system:
+            payload["system"] = system
+
+        headers = {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION}
+        started = time.perf_counter()
+        data: dict[str, Any] = {}
+        for attempt in range(self.max_retries + 1):
+            try:
+                data = _post_json(self.url, payload, headers, self.timeout)
+                if data.get("type") == "error":
+                    error = data.get("error") or {}
+                    raise ProviderError(f"anthropic error: {str(error)[:300]}")
+            except ProviderError as exc:
+                if attempt == self.max_retries or not self._is_transient(exc):
+                    raise
+                time.sleep(self.backoff_s * (attempt + 1))
+                continue
+            break
+
+        content = data.get("content")
+        if not isinstance(content, list):
+            raise ProviderError(f"unexpected response shape: {str(data)[:300]}")
+        text = "".join(
+            str(block.get("text") or "")
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+        usage = data.get("usage") or {}
+        return LLMResponse(
+            text=text,
+            model=data.get("model", self.model_name),
+            provider=self.name,
+            latency_s=time.perf_counter() - started,
+            prompt_tokens=int(usage.get("input_tokens") or 0),
+            completion_tokens=int(usage.get("output_tokens") or 0),
+            finish_reason=str(data.get("stop_reason") or ""),
         )
 
 

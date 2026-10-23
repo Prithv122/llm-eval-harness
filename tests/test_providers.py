@@ -1,0 +1,191 @@
+"""AnthropicProvider tests: request building, response parsing, errors and retries.
+
+`_post_json` is monkeypatched everywhere, so nothing here touches the network.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from evalh import providers
+from evalh.providers import (
+    ANTHROPIC_URL,
+    AnthropicProvider,
+    LLMProvider,
+    ProviderError,
+)
+
+GOOD = {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-haiku-4-5",
+    "content": [
+        {"type": "text", "text": '{"verdict": '},
+        {"type": "thinking", "thinking": "ignored"},
+        {"type": "text", "text": '"pass"}'},
+    ],
+    "stop_reason": "end_turn",
+    "usage": {"input_tokens": 120, "output_tokens": 9},
+}
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+    monkeypatch.setattr(providers.time, "sleep", slept.append)
+    return slept
+
+
+def patch_post(monkeypatch: pytest.MonkeyPatch, *replies: Any) -> list[dict]:
+    """Make `_post_json` return/raise each reply in turn; return the recorded calls."""
+    calls: list[dict] = []
+    queue = list(replies)
+
+    def fake(url: str, payload: dict, headers: dict, timeout: float) -> dict:
+        calls.append({"url": url, "payload": payload, "headers": headers, "timeout": timeout})
+        reply = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(providers, "_post_json", fake)
+    return calls
+
+
+def test_request_is_built_to_the_messages_api_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = patch_post(monkeypatch, GOOD)
+    provider = AnthropicProvider("claude-haiku-4-5", api_key="test-key")
+    provider.complete(
+        "Is it?", system="Be strict.", temperature=0.0, max_tokens=256, json_object=True
+    )
+
+    (call,) = calls
+    assert call["url"] == ANTHROPIC_URL == "https://api.anthropic.com/v1/messages"
+    assert call["headers"] == {"x-api-key": "test-key", "anthropic-version": "2023-06-01"}
+    assert call["payload"] == {
+        "model": "claude-haiku-4-5",
+        "max_tokens": 256,
+        "temperature": 0.0,
+        "system": "Be strict.",
+        "messages": [{"role": "user", "content": "Is it?"}],
+    }
+    assert "response_format" not in call["payload"]  # json_object is accepted and ignored
+
+
+def test_empty_system_is_omitted(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = patch_post(monkeypatch, GOOD)
+    AnthropicProvider("m", api_key="k").complete("hi")
+    assert "system" not in calls[0]["payload"]
+    assert calls[0]["payload"]["max_tokens"] == 1024
+
+
+def test_response_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_post(monkeypatch, GOOD)
+    response = AnthropicProvider("claude-haiku-4-5", api_key="k").complete("hi")
+    assert response.text == '{"verdict": "pass"}'  # text blocks joined, thinking skipped
+    assert response.model == "claude-haiku-4-5"
+    assert response.provider == "anthropic"
+    assert response.prompt_tokens == 120
+    assert response.completion_tokens == 9
+    assert response.finish_reason == "end_turn"
+    assert response.latency_s >= 0
+    assert response.cached is False
+
+
+def test_provider_satisfies_protocol_and_names() -> None:
+    provider = AnthropicProvider("some-model", api_key="k")
+    assert isinstance(provider, LLMProvider)
+    assert provider.name == "anthropic"
+    assert provider.model == "some-model"
+
+
+def test_missing_usage_and_stop_reason_default_to_zero_and_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    patch_post(monkeypatch, {"content": [{"type": "text", "text": "x"}]})
+    response = AnthropicProvider("m", api_key="k").complete("hi")
+    assert (response.prompt_tokens, response.completion_tokens, response.finish_reason) == (
+        0,
+        0,
+        "",
+    )
+    assert response.model == "m"
+
+
+def test_missing_key_raises_without_calling(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    calls = patch_post(monkeypatch, GOOD)
+    with pytest.raises(ProviderError, match="ANTHROPIC_API_KEY"):
+        AnthropicProvider("m").complete("hi")
+    assert calls == []
+
+
+def test_key_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
+    calls = patch_post(monkeypatch, GOOD)
+    AnthropicProvider("m").complete("hi")
+    assert calls[0]["headers"]["x-api-key"] == "env-key"
+
+
+@pytest.mark.parametrize("bad", [{}, {"content": "text"}, {"error": "x"}, {"content": None}])
+def test_unexpected_shape_raises(monkeypatch: pytest.MonkeyPatch, bad: dict) -> None:
+    patch_post(monkeypatch, bad)
+    with pytest.raises(ProviderError, match="unexpected response shape"):
+        AnthropicProvider("m", api_key="k").complete("hi")
+
+
+def test_http_400_is_not_retried(monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]) -> None:
+    calls = patch_post(monkeypatch, ProviderError("HTTP 400 from u: invalid_request_error"))
+    with pytest.raises(ProviderError, match="HTTP 400"):
+        AnthropicProvider("m", api_key="k").complete("hi")
+    assert len(calls) == 1
+    assert no_sleep == []
+
+
+def test_http_401_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = patch_post(monkeypatch, ProviderError("HTTP 401 from u: authentication_error"))
+    with pytest.raises(ProviderError, match="HTTP 401"):
+        AnthropicProvider("m", api_key="k").complete("hi")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("code", [429, 500, 503, 529])
+def test_transient_http_errors_are_retried_then_succeed(
+    monkeypatch: pytest.MonkeyPatch, no_sleep: list[float], code: int
+) -> None:
+    calls = patch_post(monkeypatch, ProviderError(f"HTTP {code} from u: busy"), GOOD)
+    response = AnthropicProvider("m", api_key="k").complete("hi")
+    assert response.text == '{"verdict": "pass"}'
+    assert len(calls) == 2
+    assert len(no_sleep) == 1
+
+
+def test_at_most_two_retries(monkeypatch: pytest.MonkeyPatch, no_sleep: list[float]) -> None:
+    calls = patch_post(monkeypatch, ProviderError("HTTP 529 from u: overloaded"))
+    with pytest.raises(ProviderError, match="HTTP 529"):
+        AnthropicProvider("m", api_key="k").complete("hi")
+    assert len(calls) == 3  # first try + 2 retries
+    assert len(no_sleep) == 2
+
+
+def test_overloaded_error_body_with_http_200_is_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    overloaded = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+    calls = patch_post(monkeypatch, overloaded, GOOD)
+    response = AnthropicProvider("m", api_key="k").complete("hi")
+    assert response.text == '{"verdict": "pass"}'
+    assert len(calls) == 2
+
+
+def test_non_transient_error_body_raises_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = {"type": "error", "error": {"type": "invalid_request_error", "message": "nope"}}
+    calls = patch_post(monkeypatch, bad)
+    with pytest.raises(ProviderError, match="invalid_request_error"):
+        AnthropicProvider("m", api_key="k").complete("hi")
+    assert len(calls) == 1
