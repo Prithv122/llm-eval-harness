@@ -44,8 +44,18 @@ jobs:
           --baseline tests/fixtures/gate/baseline.json
           --candidate tests/fixtures/gate/baseline.json
 
+      # Exit code 1 means "regression"; exit 2 means the inputs were invalid. A bare `!` would
+      # accept both, so this step checks for exactly 1, in both decision modes.
       - name: Gate trips on the injected regression
-        run: >
-          ! uv run evalh gate
-          --baseline tests/fixtures/gate/baseline.json
-          --candidate tests/fixtures/gate/regressed.json
+        shell: bash
+        run: |
+          for mode in paired band; do
+            set +e
+            uv run evalh gate --mode "$mode" \
+              --baseline tests/fixtures/gate/baseline.json \
+              --candidate tests/fixtures/gate/regressed.json
+            code=$?
+            set -e
+            echo "gate --mode $mode exited with $code"
+            test "$code" -eq 1
+          done

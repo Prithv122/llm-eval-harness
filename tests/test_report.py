@@ -1,7 +1,13 @@
 """Markdown tables: formatting only, with missing values shown as an em dash."""
 
-from evalh.report import MISSING, agreement_table, confusion_table, cost_table
-from evalh.stats import agreement
+from evalh.report import (
+    MISSING,
+    agreement_table,
+    confusion_table,
+    cost_table,
+    difference_table,
+)
+from evalh.stats import agreement, kappa_difference
 
 HUMAN = [True, True, False, False, True, False, True, False]
 JUDGE = [True, True, False, False, None, None, True, True]
@@ -16,7 +22,6 @@ def test_agreement_table_has_one_row_per_input_and_three_decimals():
     table = agreement_table([("A", "fake-judge", a), ("B", "rule", a)])
     lines = table.strip().splitlines()
     assert len(lines) == 4  # header, separator, two rows
-    assert "Kappa [95% CI]" in lines[0]
     row = lines[2]
     assert row.startswith("| A | fake-judge | 8 | 2 (0.250) |")
     assert f"{a.kappa:.3f} [{a.kappa_ci[0]:.3f}, {a.kappa_ci[1]:.3f}]" in row
@@ -66,3 +71,38 @@ def test_cost_table_reads_the_ledger_summary_shape() -> None:
     summary = summarise(verdicts, Price(1.0, 2.0))
     row = cost_table([("A", "j", summary)]).splitlines()[-1]
     assert "| 2.000 |" in row  # mean latency comes through, not an em dash
+
+
+def test_strict_kappa_is_the_first_kappa_column_and_secondary_metrics_follow():
+    a = _agreement()
+    lines = agreement_table([("A", "j", a)]).strip().splitlines()
+    header = [c.strip() for c in lines[0].strip("|").split("|")]
+    assert header[5].startswith("Strict kappa (primary)")
+    assert header[6].startswith("Kappa, parsed")
+    assert header[7:10] == ["PABAK", "Gwet AC1", "CI resampling"]
+    cells = [c.strip() for c in lines[2].strip("|").split("|")]
+    strict = f"{a.kappa_strict:.3f} [{a.kappa_strict_ci[0]:.3f}, {a.kappa_strict_ci[1]:.3f}]"
+    assert cells[5] == strict
+    assert cells[7] == f"{a.pabak:.3f}"
+    assert cells[8] == f"{a.ac1:.3f}"
+
+
+def test_ci_method_is_shown_per_row():
+    groups = ["s1", "s1", "s2", "s2", "s3", "s3", "s4", "s4"]
+    case = agreement(HUMAN, JUDGE, n_boot=200)
+    cluster = agreement(HUMAN, JUDGE, groups=groups, n_boot=200)
+    lines = agreement_table([("A", "j", case), ("A", "j", cluster)]).strip().splitlines()
+    assert "| case (8) |" in lines[2]
+    assert "| cluster (4) |" in lines[3]
+
+
+def test_difference_table_rows():
+    groups = ["s1", "s1", "s2", "s2", "s3", "s3", "s4", "s4"]
+    d = kappa_difference(HUMAN, HUMAN, JUDGE, groups=groups, n_boot=200)
+    lines = difference_table([("A", "judge vs rule", d)]).strip().splitlines()
+    assert len(lines) == 3
+    assert "Strict diff [95% CI]" in lines[0]
+    assert lines[2].startswith("| A | judge vs rule | 8 | cluster (4) |")
+    assert f"{d.diff_strict:.3f} [" in lines[2]
+    assert lines[2].endswith("| yes |") or lines[2].endswith("| no |")
+    assert len(difference_table([]).splitlines()) == 2  # header and separator only

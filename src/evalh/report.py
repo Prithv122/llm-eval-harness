@@ -11,11 +11,12 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from .stats import Agreement
+from .stats import Agreement, KappaDifference
 
 MISSING = "—"
 
 AgreementRow = tuple[str, str, Agreement]
+DifferenceRow = tuple[str, str, KappaDifference]
 CostRow = tuple[str, str, Mapping[str, Any]]
 
 
@@ -65,10 +66,21 @@ def _level(rows: Sequence[AgreementRow]) -> str:
     return f"{next(iter(levels)):.0%} CI" if len(levels) == 1 else "CI"
 
 
+def _method(a: Agreement | KappaDifference) -> str:
+    return f"{a.ci_method} ({_int(a.n_groups)})" if a.n_groups else a.ci_method
+
+
 def agreement_table(rows: Sequence[AgreementRow]) -> str:
-    """One line per (suite, judge). Kappa is on parsed pairs; strict kappa counts a missing
-    verdict as a disagreement; the last column is the accuracy of always predicting the human
-    majority class, the floor a judge has to clear."""
+    """One line per (suite, judge), primary metric first.
+
+    Strict kappa is the primary metric: a missing verdict counts as a disagreement (it is set to
+    the OPPOSITE of the human label, which also shifts the judge's marginals and so the chance
+    term, so it is not parsed kappa minus a penalty). Parsed kappa, PABAK and Gwet's AC1 use the
+    parsed pairs only and sit beside it, never instead of it: PABAK and AC1 are the checks for a
+    dominant class, where kappa can read low next to high raw agreement. "CI resampling" is the
+    bootstrap unit, ``case`` or ``cluster`` with its unit count; a cluster interval is the
+    honest one when cases share a section or a question. The last column is the accuracy of
+    always predicting the human majority class, the floor a judge has to clear."""
     level = _level(rows)
     header = [
         "Suite",
@@ -76,8 +88,11 @@ def agreement_table(rows: Sequence[AgreementRow]) -> str:
         "n",
         "Unparseable",
         "Raw agreement",
-        f"Kappa [{level}]",
-        f"Strict kappa [{level}]",
+        f"Strict kappa (primary) [{level}]",
+        f"Kappa, parsed [{level}]",
+        "PABAK",
+        "Gwet AC1",
+        "CI resampling",
         "Balanced acc.",
         "Bad precision",
         "Bad recall",
@@ -90,14 +105,52 @@ def agreement_table(rows: Sequence[AgreementRow]) -> str:
             _int(a.n),
             f"{_int(a.n_unparseable)} ({_num(a.unparseable_rate)})",
             _num(a.raw_agreement),
-            _with_ci(a.kappa, a.kappa_ci),
             _with_ci(a.kappa_strict, a.kappa_strict_ci),
+            _with_ci(a.kappa, a.kappa_ci),
+            _num(a.pabak),
+            _num(a.ac1),
+            _method(a),
             _num(a.balanced_accuracy),
             _num(a.bad_precision),
             _num(a.bad_recall),
             _num(a.majority_accuracy),
         ]
         for suite, judge, a in rows
+    ]
+    return _table(header, body)
+
+
+def difference_table(rows: Sequence[DifferenceRow]) -> str:
+    """One line per paired comparison (judge A minus judge B, same human labels).
+
+    The interval is a paired bootstrap on shared resamples. "A beats B" is yes only when the
+    strict-kappa difference interval lies wholly above 0; the parsed-pairs difference is shown
+    beside it for reference."""
+    level = f"{rows[0][2].ci_level:.0%} CI" if rows else "CI"
+    header = [
+        "Suite",
+        "A vs B",
+        "n",
+        "CI resampling",
+        "Strict kappa A",
+        "Strict kappa B",
+        f"Strict diff [{level}]",
+        f"Parsed diff [{level}]",
+        "A beats B (strict)",
+    ]
+    body = [
+        [
+            suite,
+            label,
+            _int(d.n),
+            _method(d),
+            _num(d.kappa_strict_a),
+            _num(d.kappa_strict_b),
+            _with_ci(d.diff_strict, d.diff_strict_ci),
+            _with_ci(d.diff, d.diff_ci),
+            "yes" if d.a_beats_b_strict else "no",
+        ]
+        for suite, label, d in rows
     ]
     return _table(header, body)
 

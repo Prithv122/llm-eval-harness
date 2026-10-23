@@ -1,18 +1,26 @@
 """Agreement statistics between a judge and human labels, with an honest treatment of failure.
 
 Everything here is a pure function over aligned label lists (``True`` = good class, ``False``
-= bad class, ``None`` = no label; see `evalh.models`). Three decisions shape the numbers:
+= bad class, ``None`` = no label; see `evalh.models`). Four decisions shape the numbers:
 
 * A human label of ``None`` means the case was never labelled. Such cases are dropped before
   anything is counted, so they cannot inflate or deflate any rate.
-* A judge verdict of ``None`` (unparseable, errored, or missing) is never coerced into a class.
-  The headline kappa is computed on the parsed pairs only, and the unparseable rate is reported
-  beside it. Because that flatters a judge that fails on hard cases, `Agreement.kappa_strict`
-  repeats the calculation with every ``None`` verdict counted as a disagreement.
-* The kappa confidence interval is a percentile bootstrap over CASES: the n human-labelled
-  cases are resampled with replacement, and each resample is re-scored on its own parsed pairs.
-  With n near 76 this interval is wide (roughly +/-0.2 around a good kappa); that width is the
-  finding, not noise to hide.
+* The PRIMARY metric is STRICT kappa (`Agreement.kappa_strict`, fixed in PREREG.md): a judge
+  verdict of ``None`` (unparseable, errored, or missing) is counted as a disagreement, because a
+  judge that cannot answer cannot gate. Mechanically, a missing verdict is replaced by the
+  OPPOSITE of the human label for that case. That makes every missing verdict a miss, but it
+  also moves the judge's marginal rates (a missing verdict on a human-good case becomes a judge
+  "bad"), which changes the chance-agreement term; strict kappa is therefore not simply parsed
+  kappa with a penalty. `Agreement.kappa` (parsed pairs only) is reported beside it, never
+  instead of it, because it flatters a judge that fails on hard cases.
+* The confidence intervals are percentile bootstraps. Without `groups` the unit of resampling is
+  the CASE; with `groups` (suite A: the source section, suite B: the question) whole groups are
+  resampled, because cases that share a section or a question are not independent and a per-case
+  bootstrap understates the uncertainty. Each resample is re-scored on its own pairs. With n near
+  76 the interval is wide (roughly +/-0.2 around a good kappa, wider still by group); that width
+  is the finding, not noise to hide.
+* Kappa misbehaves when one class dominates (suite A is 71% good: high raw agreement can sit
+  next to a low kappa). PABAK and Gwet's AC1 are reported as secondary metrics for that reason.
 
 Degenerate kappa: when chance agreement is exactly 1 (both raters use a single, identical
 class) the formula is 0/0. `cohen_kappa` returns ``nan`` there rather than a made-up 0 or 1.
@@ -182,6 +190,135 @@ def _ratio(num: float, den: float) -> float:
 
 
 # ---------------------------------------------------------------------------
+# Secondary agreement metrics
+# ---------------------------------------------------------------------------
+def pabak(human: Sequence[Label], judge: Sequence[Label]) -> float:
+    """Prevalence-adjusted bias-adjusted kappa for binary labels: ``2 * po - 1``.
+
+    Byrt, Bishop and Carlin (1993), "Bias, prevalence and kappa", J. Clin. Epidemiol. 46(5).
+    `po` is observed agreement over the pairs where both labels exist. It is kappa with chance
+    agreement fixed at 0.5, so it depends only on raw agreement and cannot be dragged down by a
+    dominant class. ``nan`` with no such pairs.
+    """
+    h, j = _encode(human, judge)
+    return float(_pabak_arrays(*_counts(h, j)))
+
+
+def gwet_ac1(human: Sequence[Label], judge: Sequence[Label]) -> float:
+    """Gwet's AC1 for two raters and two classes, over the pairs where both labels exist.
+
+    Gwet (2008), "Computing inter-rater reliability and its variance in the presence of high
+    agreement", Br. J. Math. Stat. Psychol. 61(1): AC1 = (po - pe) / (1 - pe) with
+    pe = 2 * pi * (1 - pi), where pi is the mean of the two raters' proportions of "good" labels.
+    Chance agreement is largest when the classes are balanced and shrinks as one class dominates,
+    which is why AC1 stays stable where kappa collapses; pe never exceeds 0.5, so unlike kappa
+    it is defined when both raters use one identical class (it is then 1). ``nan`` with no pairs.
+    """
+    h, j = _encode(human, judge)
+    return float(_ac1_arrays(*_counts(h, j)))
+
+
+def _pabak_arrays(a: Any, b: Any, c: Any, d: Any) -> np.ndarray:
+    a, b, c, d = (np.asarray(x, dtype=np.int64) for x in (a, b, c, d))
+    n = a + b + c + d
+    out = np.full(n.shape, np.nan)
+    ok = n != 0
+    out[ok] = (2 * (a + d)[ok] - n[ok]) / n[ok]
+    return out
+
+
+def _ac1_arrays(a: Any, b: Any, c: Any, d: Any) -> np.ndarray:
+    """AC1 in integers: with g = 2a + b + c (good labels over both raters), pi = g / 2n and
+    4 n^2 * pe = 2 g (2n - g), so the zero-denominator test is exact."""
+    a, b, c, d = (np.asarray(x, dtype=np.int64) for x in (a, b, c, d))
+    n = a + b + c + d
+    g = 2 * a + b + c
+    pe_scaled = 2 * g * (2 * n - g)
+    den = 4 * n * n - pe_scaled
+    num = 4 * n * (a + d) - pe_scaled
+    out = np.full(den.shape, np.nan)
+    ok = den != 0
+    out[ok] = num[ok] / den[ok]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Resampling
+# ---------------------------------------------------------------------------
+def _percentile_ci(draws: np.ndarray, ci: float) -> tuple[tuple[float, float], int]:
+    valid = draws[~np.isnan(draws)]
+    n_bad = int(draws.size - valid.size)
+    if valid.size == 0:
+        return (math.nan, math.nan), n_bad
+    tail = (1.0 - ci) / 2.0
+    lo, hi = np.quantile(valid, [tail, 1.0 - tail])
+    return (float(lo), float(hi)), n_bad
+
+
+def _check_ci_args(n_boot: int, ci: float) -> None:
+    if not 0.0 < ci < 1.0:
+        raise ValueError("ci must be in (0, 1)")
+    if n_boot < 1:
+        raise ValueError("n_boot must be >= 1")
+
+
+def _encode_groups(
+    human: Sequence[Label], groups: Sequence[str] | None
+) -> tuple[np.ndarray, int, str]:
+    """Group code per human-labelled case, the group count, and the CI method name.
+
+    Without `groups` every case is its own group, which is exactly the per-case bootstrap.
+    A group whose cases all lack a human label drops out, so it is not counted.
+    """
+    labelled = [i for i, x in enumerate(human) if x is not None]
+    if groups is None:
+        return np.arange(len(labelled)), len(labelled), "case"
+    if len(groups) != len(human):
+        raise ValueError(f"length mismatch: {len(human)} human labels, {len(groups)} groups")
+    _, codes = np.unique([str(groups[i]) for i in labelled], return_inverse=True)
+    codes = np.asarray(codes).reshape(-1)
+    return codes, (int(codes.max()) + 1 if codes.size else 0), "cluster"
+
+
+def _cell_table(h: np.ndarray, j: np.ndarray, codes: np.ndarray, n_groups: int) -> np.ndarray:
+    """Per-group 2x2 counts (a, b, c, d) over pairs with a judge label, shape (n_groups, 4)."""
+    parsed = j >= 0
+    jb = j == 1
+    cells = np.stack(
+        [h & jb & parsed, h & ~jb & parsed, ~h & jb & parsed, ~h & ~jb & parsed], axis=1
+    ).astype(np.int64)
+    table = np.zeros((n_groups, 4), dtype=np.int64)
+    np.add.at(table, codes, cells)
+    return table
+
+
+def _strict(h: np.ndarray, j: np.ndarray) -> np.ndarray:
+    """Judge labels with every missing verdict replaced by the opposite of the human label."""
+    return np.where(j < 0, (~h).astype(np.int8), j)
+
+
+def _bootstrap(
+    tables: Sequence[np.ndarray], n_boot: int, seed: int
+) -> list[tuple[np.ndarray, ...]]:
+    """Resampled 2x2 counts for each table, from ONE shared set of group draws.
+
+    Each draw picks G groups with replacement and adds up their cell counts, so a resample keeps
+    whole groups together. Returns, per table, the four count arrays (a, b, c, d) of length
+    `n_boot`. Sharing the draws across tables is what makes a paired comparison paired.
+    """
+    n_groups = tables[0].shape[0]
+    rng = np.random.default_rng(seed)
+    out = [np.empty((n_boot, 4), dtype=np.int64) for _ in tables]
+    step = max(1, _CHUNK_CELLS // (4 * n_groups))
+    for start in range(0, n_boot, step):
+        stop = min(n_boot, start + step)
+        idx = rng.integers(0, n_groups, size=(stop - start, n_groups))
+        for dst, table in zip(out, tables, strict=True):
+            dst[start:stop] = table[idx].sum(axis=1)
+    return [tuple(arr[:, k] for k in range(4)) for arr in out]
+
+
+# ---------------------------------------------------------------------------
 # Agreement
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -189,9 +326,11 @@ class Agreement:
     """One judge on one suite. Every rate is ``nan`` when its denominator is zero.
 
     `n` counts human-labelled cases; `n_scored` those that also have a judge label.
-    `raw_agreement`, `kappa`, `balanced_accuracy` and bad-class precision/recall use the
-    scored pairs; `kappa_strict` uses all n with a missing verdict counted as wrong;
-    `majority_accuracy` is the accuracy of always answering the human majority class over n.
+    `kappa_strict` (the primary metric) uses all n with a missing verdict counted as wrong;
+    `raw_agreement`, `kappa`, `pabak`, `ac1`, `balanced_accuracy` and bad-class precision/recall
+    use the scored pairs; `majority_accuracy` is the accuracy of always answering the human
+    majority class over n. `ci_method` is ``"cluster"`` when whole groups were resampled and
+    ``"case"`` when single cases were; `n_groups` is the number of resampling units.
     """
 
     n: int
@@ -212,57 +351,37 @@ class Agreement:
     n_boot: int
     n_boot_degenerate: int
     n_boot_degenerate_strict: int
+    pabak: float = math.nan
+    ac1: float = math.nan
+    ci_method: str = "case"
+    n_groups: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-
-def _percentile_ci(draws: np.ndarray, ci: float) -> tuple[tuple[float, float], int]:
-    valid = draws[~np.isnan(draws)]
-    n_bad = int(draws.size - valid.size)
-    if valid.size == 0:
-        return (math.nan, math.nan), n_bad
-    tail = (1.0 - ci) / 2.0
-    lo, hi = np.quantile(valid, [tail, 1.0 - tail])
-    return (float(lo), float(hi)), n_bad
-
-
-def _bootstrap_kappas(
-    h: np.ndarray, j: np.ndarray, n_boot: int, seed: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Parsed and strict kappa for `n_boot` case-resamples, from one shared set of draws."""
-    n = h.size
-    j_strict = np.where(j < 0, (~h).astype(np.int8), j)
-    rng = np.random.default_rng(seed)
-    kappa = np.empty(n_boot)
-    strict = np.empty(n_boot)
-    step = max(1, _CHUNK_CELLS // n)
-    for start in range(0, n_boot, step):
-        stop = min(n_boot, start + step)
-        idx = rng.integers(0, n, size=(stop - start, n))
-        hb = h[idx]
-        kappa[start:stop] = _kappa_arrays(*_counts(hb, j[idx]))
-        strict[start:stop] = _kappa_arrays(*_counts(hb, j_strict[idx]))
-    return kappa, strict
 
 
 def agreement(
     human: Sequence[Label],
     judge: Sequence[Label],
     *,
+    groups: Sequence[str] | None = None,
     n_boot: int = 10_000,
     seed: int = 0,
     ci: float = 0.95,
 ) -> Agreement:
-    """Agreement of `judge` with `human`; cases with ``human is None`` are dropped everywhere."""
-    if not 0.0 < ci < 1.0:
-        raise ValueError("ci must be in (0, 1)")
-    if n_boot < 1:
-        raise ValueError("n_boot must be >= 1")
+    """Agreement of `judge` with `human`; cases with ``human is None`` are dropped everywhere.
+
+    `groups` gives one label per case (same length and order as `human`): cases that share a
+    label, such as the same source section or the same question, are resampled together as a
+    cluster bootstrap. Without it every case is resampled on its own, which is only right when
+    cases are independent. The point estimates do not depend on `groups`.
+    """
+    _check_ci_args(n_boot, ci)
     h, j = _encode(human, judge)
     n = int(h.size)
     if n == 0:
         raise ValueError("no human-labelled cases")
+    codes, n_groups, method = _encode_groups(human, groups)
 
     scored = j >= 0
     n_scored = int(scored.sum())
@@ -273,13 +392,15 @@ def agreement(
     recall_good = _ratio(conf.tn, conf.tn + conf.fp)
     balanced = (recall_bad + recall_good) / 2 if n_scored else math.nan  # nan if a class is absent
 
-    j_strict = np.where(j < 0, (~h).astype(np.int8), j)
-    kappa = float(_kappa_arrays(*_counts(h, j)))
+    j_strict = _strict(h, j)
+    counts = _counts(h, j)
+    kappa = float(_kappa_arrays(*counts))
     kappa_strict = float(_kappa_arrays(*_counts(h, j_strict)))
 
-    boot, boot_strict = _bootstrap_kappas(h, j, n_boot, seed)
-    kappa_ci, n_deg = _percentile_ci(boot, ci)
-    strict_ci, n_deg_strict = _percentile_ci(boot_strict, ci)
+    tables = [_cell_table(h, j, codes, n_groups), _cell_table(h, j_strict, codes, n_groups)]
+    boot_parsed, boot_strict = _bootstrap(tables, n_boot, seed)
+    kappa_ci, n_deg = _percentile_ci(_kappa_arrays(*boot_parsed), ci)
+    strict_ci, n_deg_strict = _percentile_ci(_kappa_arrays(*boot_strict), ci)
 
     n_good = int(h.sum())
     return Agreement(
@@ -301,6 +422,97 @@ def agreement(
         n_boot=n_boot,
         n_boot_degenerate=n_deg,
         n_boot_degenerate_strict=n_deg_strict,
+        pabak=float(_pabak_arrays(*counts)),
+        ac1=float(_ac1_arrays(*counts)),
+        ci_method=method,
+        n_groups=n_groups,
+    )
+
+
+@dataclass(frozen=True)
+class KappaDifference:
+    """Judge A minus judge B, kappa against the same human labels, on shared resamples.
+
+    The `*_strict` fields are the primary comparison (a missing verdict counts as a
+    disagreement); the others use parsed pairs only. A difference is ``nan`` for a draw where
+    either kappa is undefined, and such draws are counted and left out of the interval.
+    `a_beats_b_strict` is True when the strict-difference interval lies wholly above 0.
+    """
+
+    n: int
+    n_groups: int
+    ci_method: str
+    kappa_strict_a: float
+    kappa_strict_b: float
+    diff_strict: float
+    diff_strict_ci: tuple[float, float]
+    kappa_a: float
+    kappa_b: float
+    diff: float
+    diff_ci: tuple[float, float]
+    ci_level: float
+    n_boot: int
+    n_boot_degenerate_strict: int
+    n_boot_degenerate: int
+    a_beats_b_strict: bool
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def kappa_difference(
+    human: Sequence[Label],
+    judge_a: Sequence[Label],
+    judge_b: Sequence[Label],
+    *,
+    groups: Sequence[str] | None = None,
+    n_boot: int = 10_000,
+    seed: int = 0,
+    ci: float = 0.95,
+) -> KappaDifference:
+    """Paired bootstrap of ``kappa(a) - kappa(b)``: does judge A beat judge B (say, a rule)?
+
+    Both kappas are recomputed on the SAME resampled cases (or groups) in every draw, so the
+    variation the two judges share, such as which cases happen to be hard, cancels out of the
+    difference. Two separate intervals that overlap cannot answer this question; an interval on
+    the difference can. With `groups` whole clusters are resampled, as in `agreement`.
+    """
+    _check_ci_args(n_boot, ci)
+    h, ja = _encode(human, judge_a)
+    _, jb = _encode(human, judge_b)
+    n = int(h.size)
+    if n == 0:
+        raise ValueError("no human-labelled cases")
+    codes, n_groups, method = _encode_groups(human, groups)
+
+    ja_s, jb_s = _strict(h, ja), _strict(h, jb)
+    k_a = float(_kappa_arrays(*_counts(h, ja)))
+    k_b = float(_kappa_arrays(*_counts(h, jb)))
+    ks_a = float(_kappa_arrays(*_counts(h, ja_s)))
+    ks_b = float(_kappa_arrays(*_counts(h, jb_s)))
+
+    tables = [_cell_table(h, x, codes, n_groups) for x in (ja, jb, ja_s, jb_s)]
+    pa, pb, sa, sb = _bootstrap(tables, n_boot, seed)
+    diff_ci, n_deg = _percentile_ci(_kappa_arrays(*pa) - _kappa_arrays(*pb), ci)
+    strict_ci, n_deg_strict = _percentile_ci(_kappa_arrays(*sa) - _kappa_arrays(*sb), ci)
+
+    return KappaDifference(
+        n=n,
+        n_groups=n_groups,
+        ci_method=method,
+        kappa_strict_a=ks_a,
+        kappa_strict_b=ks_b,
+        diff_strict=ks_a - ks_b,
+        diff_strict_ci=strict_ci,
+        kappa_a=k_a,
+        kappa_b=k_b,
+        diff=k_a - k_b,
+        diff_ci=diff_ci,
+        ci_level=ci,
+        n_boot=n_boot,
+        n_boot_degenerate_strict=n_deg_strict,
+        n_boot_degenerate=n_deg,
+        a_beats_b_strict=bool(strict_ci[0] > 0),  # nan > 0 is False
     )
 
 
