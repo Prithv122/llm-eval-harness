@@ -1,0 +1,234 @@
+{
+  "suite": "B",
+  "judge_id": "B-v2-qwen7b",
+  "source": "evalh gate-input: suite B, set swap, judge B-v2-qwen7b",
+  "key": "pair",
+  "rubric_sha256": "77c44054b08070ad8e5bf1531db3f6ae950d1e1890ddd416e824baa4419e9c0a",
+  "model": "qwen2.5:7b-instruct-q3_K_M",
+  "verdicts": [
+    {
+      "case_id": "B-q0003-dagster-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0003-dagster-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0007-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0007-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0007-duckdb-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0011-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0011-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0011-duckdb-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0012-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0012-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0012-duckdb-conceptual-ollama-qwen",
+      "label": true
+    },
+    {
+      "case_id": "B-q0017-dagster-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0017-dagster-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0017-dagster-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0025-dagster-exact_term-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0025-dagster-exact_term-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0025-dagster-exact_term-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0027-dbt-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0027-dbt-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0027-dbt-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0029-dbt-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0029-dbt-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0029-dbt-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0030-dbt-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0030-dbt-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0030-dbt-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0031-dbt-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0031-dbt-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0031-dbt-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0032-dagster-exact_term-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0032-dagster-exact_term-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0032-dagster-exact_term-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0034-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0034-duckdb-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0035-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0038-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0038-duckdb-conceptual-ollama-qwen-coder",
+      "label": true
+    },
+    {
+      "case_id": "B-q0038-duckdb-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0039-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0039-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0039-duckdb-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0041-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0041-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0041-duckdb-conceptual-ollama-qwen",
+      "label": true
+    },
+    {
+      "case_id": "B-q0042-dagster-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0042-dagster-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0042-dagster-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0049-duckdb-exact_term-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0049-duckdb-exact_term-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0049-duckdb-exact_term-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0056-dbt-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0056-dbt-conceptual-ollama-qwen-coder",
+      "label": true
+    },
+    {
+      "case_id": "B-q0056-dbt-conceptual-ollama-qwen",
+      "label": false
+    },
+    {
+      "case_id": "B-q0057-duckdb-conceptual-ollama-llama-3b",
+      "label": false
+    },
+    {
+      "case_id": "B-q0057-duckdb-conceptual-ollama-qwen-coder",
+      "label": false
+    },
+    {
+      "case_id": "B-q0057-duckdb-conceptual-ollama-qwen",
+      "label": false
+    }
+  ]
+}

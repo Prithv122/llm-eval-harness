@@ -1,0 +1,39 @@
+{
+  "complete": true,
+  "configured_model": "qwen2.5:7b-instruct-q3_K_M",
+  "finished": "2026-10-23T20:25:18+00:00",
+  "git_commit": "38014ae9dcd80d184af5aee9a590e73b44c3da70",
+  "git_dirty": false,
+  "judge_id": "B-v2-qwen7b",
+  "ledger": {
+    "completion_tokens": 1816,
+    "cost_per_100_cases": 0.0,
+    "cost_usd": 0.0,
+    "cost_usd_new_calls": 0.0,
+    "latency_n": 56,
+    "latency_s": {
+      "mean": 12.737985208928876,
+      "p50": 12.816038550023222,
+      "p95": 14.441835699995863,
+      "total": 713.3271717000171
+    },
+    "n_cached": 0,
+    "n_calls": 56,
+    "prompt_tokens": 133115
+  },
+  "max_usd": null,
+  "models": [
+    "qwen2.5:7b-instruct-q3_K_M"
+  ],
+  "n_cases": 56,
+  "n_cases_expected": 56,
+  "n_done": 56,
+  "rubric_sha256": "77c44054b08070ad8e5bf1531db3f6ae950d1e1890ddd416e824baa4419e9c0a",
+  "started": "2026-10-23T20:13:25+00:00",
+  "stop_message": "",
+  "stopped": null,
+  "stopped_at_case": null,
+  "suite": "B",
+  "tag": "swap",
+  "written_beside_complete_run": false
+}
