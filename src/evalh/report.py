@@ -129,7 +129,7 @@ def confusion_table(rows: Sequence[AgreementRow]) -> str:
 
 
 def _latency(summary: Mapping[str, Any], stat: str) -> Any:
-    """Latency `stat` from the ledger's nested ``latency_s`` dict, or a flat ``latency_<stat>_s``."""
+    """Latency `stat` from the ledger's nested ``latency_s`` dict, else ``latency_<stat>_s``."""
     nested = summary.get("latency_s")
     if isinstance(nested, Mapping) and nested.get(stat) is not None:
         return nested[stat]
