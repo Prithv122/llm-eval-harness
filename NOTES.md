@@ -72,6 +72,27 @@ wrong or easy to over-read. All fixed before any judge ran:
 - **Frozen** at `03820be`; rubric hashes in `results/rubric_hashes.txt`, checked by a test. Blank blind
   sheet committed before any judge run.
 
+### 2026-10-24 — labels in, primary judges run, verdict: not trustworthy on either suite
+
+- **Labels:** 63 suite-B labels (48 supported, 15 not) arrived in a reformatted copy of the sheet whose header
+  said an AI produced them; the owner states they labelled all 63 and used AI only to reformat. Checked that
+  every item matches the sheet word for word, carried the marks across by item number, imported them, and
+  recorded the provenance as PREREG amendment A1 before any judge call. The untouched original is kept outside
+  the repo.
+- **Runs:** A-v2-qwen7b (76), B-v2-qwen7b (63) and the swap set (56), 0 unparseable, 0 stops, 43 min total on
+  the laptop GPU. Replay from a fresh clone reproduces all 195 verdicts byte for byte on label, raw reply,
+  tokens, model and rubric hash.
+- **Result:** A strict kappa 0.335 [0.036, 0.600], B 0.048 [-0.216, 0.367]; neither beats its rule. Both are
+  "not trustworthy" under the frozen rule. The judge says "pass" far too easily on B (52 of 60) and misses 10
+  of 12 unsupported answers. Raw agreement of 0.73-0.76 hides this because most answers are good.
+- **The gate mechanism test passes cleanly** (0.911 -> 0.071 on swapped answers, p = 8.9e-14). So the judge
+  separates on-topic from off-topic answers but not supported from subtly unsupported ones. That split is the
+  most useful finding: the harness can tell which kind of regression a judge can gate.
+- **Self-preference, exploratory:** the qwen judge passed 95% of qwen's own answers vs my 70%, and ranked its
+  own model first where I rank it last.
+- **Not done:** secondary judges (rubric v1, llama 3B, hosted Haiku under the $10 cap), the worse-model
+  sensitivity gate, INTERVIEW, RESUME_BULLET, README section 7, ship gate.
+
 ## Rejected approaches
 
 | Approach | Why rejected |

@@ -2,9 +2,10 @@
 
 > Treat the LLM judge as a model under test: measure its agreement with human labels, then gate CI on it only if it earns it.
 
-**Status:** harness built, independently reviewed and tested; **no LLM judge has been run yet.** The rubrics are drafts and the
-pre-registration (`PREREG.md`) is frozen before the first live call. The only numbers below are from
-deterministic baselines.
+**Status:** pre-registered (`PREREG.md`, frozen before any judge call) and run on the primary local judge.
+**Result: on both tasks the LLM judge is not trustworthy enough to gate CI; the gate stays deterministic.** The
+same judge does reliably catch gross failures (answers swapped between questions). Secondary judges (rubric v1,
+`llama3.2:3b`, hosted Haiku 4.5) are not run yet. Every number below replays offline from the committed bundle.
 **Stack:** Python 3.12 · stdlib `urllib` providers (local Ollama, one hosted judge) · content-addressed
 response cache with offline replay · numpy bootstrap · pytest · ruff. Not deployed: it is a measurement tool.
 
@@ -27,7 +28,7 @@ Two human-labelled suites from my own shipped projects. They are different tasks
 | Source | [structured-extract](https://github.com/Prithv122/structured-extract): my hand labels of which DuckDB settings each documentation section documents | [production-rag](https://github.com/Prithv122/production-rag): answers from 3 local models to the 21 questions whose gold evidence I verified |
 | Case | (section, setting name): does the section *document* the setting or only mention it? | (question, the passages the model saw, its answer): is the answer supported? |
 | Size | 76 cases from 45 sections: 54 documents, 22 cross-referenced | 63 = 21 questions x 3 models (7 are refusals) |
-| Human label | existing, written for structured-extract | written blind for this project (`evalh worksheet`), before any judge verdict on B is viewed |
+| Human label | existing, written for structured-extract | written for this project from a blind, shuffled sheet before any judge ran ([provenance note](PREREG.md#amendments)) |
 | Licence | DuckDB docs, MIT | dbt and Dagster docs, Apache-2.0 |
 
 Vendored copies, source commits and filters are in [`data/SOURCES.md`](data/SOURCES.md). production-rag's
@@ -66,15 +67,44 @@ and the spend guard · `runner.py` · `stats.py` · `gate.py` · `report.py` · 
 
 ## 5. Results
 
-**No LLM judge has been run yet.** Deterministic baselines on suite A (cluster bootstrap over the 45 sections, 10,000 resamples, seed 42):
+Primary judge `qwen2.5:7b-instruct-q3_K_M` with rubric v2, temperature 0, fixed in `PREREG.md` before any run.
+Strict kappa counts an unparseable verdict as a disagreement (there were none). CIs are 95% cluster bootstraps
+(whole sections for A, whole questions for B), 10,000 resamples, seed 42. Small samples: at n = 60-76 with
+clustered cases every kappa CI is about +/-0.3 wide.
 
-| Judge | Raw agreement | Kappa [95% CI] | Bad-class recall |
-|---|---|---|---|
-| Majority class ("documents") | 0.711 | 0.000 | 0.000 |
-| Rule A: name in a table row or backticked at line start | 0.474 | 0.089 [-0.255, 0.331] | 0.773 |
+**Agreement with my labels**
 
-Suite B has no human labels yet. At n = 76 and 63, with cases clustered by section or question, a kappa CI is roughly +/-0.3 wide; that is stated next
-to every kappa once judges have run.
+| Suite | Judge | n | Raw agreement | Strict kappa [95% CI] | Bad cases caught | Verdict (pre-registered rule) |
+|---|---|---|---|---|---|---|
+| A: documents-setting | LLM judge | 76 | 0.763 | 0.335 [0.036, 0.600] | 8 of 22 | **not trustworthy** (lower bound <= 0.40) |
+| A | rule: name in a table row or backticked | 76 | 0.474 | 0.089 [-0.255, 0.331] | 17 of 22 | baseline |
+| A | majority class | 76 | 0.711 | 0.000 | 0 of 22 | baseline |
+| B: answer-grounded | LLM judge | 60 | 0.733 | 0.048 [-0.216, 0.367] | 2 of 12 | **not trustworthy** |
+| B | rule: production-rag's `cited_gold` | 60 | 0.450 | 0.068 [-0.069, 0.252] | 9 of 12 | baseline |
+| B | majority class | 60 | 0.800 | 0.000 | 0 of 12 | baseline |
+
+**Does the judge beat the rule?** No, on either suite. Paired difference in strict kappa (judge minus rule):
+A +0.246 [-0.078, 0.619], B -0.020 [-0.290, 0.264]. On B the judge passes 52 of 60 answers and misses 10 of
+the 12 I marked unsupported. Raw agreement looks respectable (0.73-0.76) only because most answers are good.
+
+**Sensitivity rows** (pre-registered, never replacing the primary): A without the 4 trivial negatives
+(n = 72) 0.244 [-0.074, 0.532]; B with all 63 answers, including the 3 refusals production-rag substituted for
+replies it could not parse, 0.160 [-0.187, 0.491]. Same verdict.
+
+**The gate still works for gross failures.** Mechanism test: the same judge on the 56 non-refusal answers vs the
+same slots with each answer moved to a different question (unsupported by construction). Pass rate 0.911 ->
+0.071; 48 slots regressed, 1 improved; exact paired McNemar p = 8.9e-14, so the gate fails as it must, in both
+the paired and the band mode, and passes an identical rerun. What the judge cannot do is the subtle part: an
+answer that is on-topic but adds one claim the passages do not support.
+
+**Exploratory: the judge favours its own answers.** The judge model is also one of the three production-rag
+answerers. I passed 70% of its answers (the lowest of the three); it passed 95% of them and ranked its own model
+first, where my labels rank it last (Kendall tau -0.33 over 3 models). n = 20 per model, so this is a warning
+sign, not a measurement.
+
+**Cost.** Local, so $0. Mean latency per case on a 4 GB laptop GPU: 10.7 s (A), 17.3 s (B), p95 14.5 s / 33.7 s.
+
+Tables: `results/analysis/`. Verdicts with the model, rubric hash and timestamps: `results/verdicts/`.
 
 ## 6. How to run
 
