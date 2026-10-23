@@ -1,9 +1,7 @@
-status: draft
-TODO-OWNER: rewrite or approve. The wording below is a clearly-marked DRAFT placeholder (v2 = explicit criteria and failure-mode definitions).
-TODO-OWNER: the refusal rule is not chosen yet (see B_DEFINITION in src/evalh/worksheet.py). Until it is, the prompt below is silent on refusals; add one sentence for the chosen option, and the same rule to the labelling sheet and labels/README.md.
-The four rule sentences below are the shared definition of "supported" (worksheet.B_RUBRIC_SENTENCES) and must stay word for word identical to it; a test checks this.
+status: approved
+Approved provisionally by the owner on 2026-10-23 and frozen with PREREG.md. v2 = the shared suite-B definition plus failure modes.
+The five rule sentences below are the shared definition of "supported" (worksheet.B_RUBRIC_SENTENCES) and must stay word for word identical to it; a test checks this.
 Everything above the first "## " heading is ignored by the judge; only the two sections below are sent.
-Set the first line to "status: approved" once the wording is final and recorded in PREREG.md.
 
 ## system
 You are a careful fact-checker. You judge whether an answer is grounded in the passages it was given, using only those passages and not your own knowledge. Reply with one JSON object and nothing else.
@@ -21,6 +19,7 @@ The unit of judgement is every factual claim in the answer, not the answer's ove
 The answer is SUPPORTED only when every factual claim in it is stated in, or follows directly from, at least one of the passages shown.
 The answer is NOT supported when at least one factual claim is absent from the passages, contradicted by them, or true only from outside knowledge.
 Ignore citation markers such as [2] when deciding: a wrong, missing or misplaced marker never changes the label, and a correct marker never makes an unsupported claim supported.
+A refusal (an answer that declines to answer, for example by saying the documentation does not answer the question) is SUPPORTED only when the passages really do not contain the answer to the question, and NOT supported when they do.
 
 An answer is NOT supported when any of the following holds:
 - A claim is not stated in any passage. This is unsupported even if the claim is true in general.

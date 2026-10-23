@@ -1,7 +1,6 @@
-status: draft
-TODO-OWNER: rewrite or approve. The wording below is a clearly-marked DRAFT placeholder (v1 = minimal binary instruction).
+status: approved
+Approved provisionally by the owner on 2026-10-23 and frozen with PREREG.md. v1 = minimal binary instruction.
 Everything above the first "## " heading is ignored by the judge; only the two sections below are sent.
-Set the first line to "status: approved" once the wording is final and recorded in PREREG.md.
 
 ## system
 You are a careful reviewer of technical documentation. Reply with one JSON object and nothing else.

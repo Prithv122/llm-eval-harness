@@ -14,7 +14,6 @@ from evalh.ledger import (
     ApprovalRequired,
     BudgetedProvider,
     BudgetExceeded,
-    CapNotSet,
     Experiment,
     Price,
     SpendGuard,
@@ -86,15 +85,15 @@ def test_repo_pricing_file_pins_nothing_it_was_not_given() -> None:
     assert local.is_free
     assert price_for("ollama", "llama3.2:3b", pricing).is_free
     hosted = pricing["anthropic:claude-haiku-4-5"]
-    assert hosted.input_usd_per_mtok is None and hosted.output_usd_per_mtok is None
-    assert hosted.pinned_on is None
-    assert hosted.source.startswith("TODO-OWNER")
+    assert (hosted.input_usd_per_mtok, hosted.output_usd_per_mtok) == (1.0, 5.0)
+    assert hosted.pinned_on == "2026-10-23"
+    assert hosted.source.startswith("https://")
 
 
 def test_null_price_is_unpriced() -> None:
-    pricing = load_pricing(PRICING_JSON)
+    pricing = {"anthropic:some-model": Price(None, None, "not pinned yet")}
     with pytest.raises(UnpricedModel, match="no pinned price"):
-        price_for("anthropic", "claude-haiku-4-5", pricing)
+        price_for("anthropic", "some-model", pricing)
 
 
 def test_missing_entry_is_unpriced() -> None:
@@ -498,12 +497,10 @@ def test_an_unreadable_spend_log_fails_closed(tmp_path: Path, bad: str) -> None:
         total_spent(path)
 
 
-def test_experiment_config_ships_with_no_cap_set() -> None:
+def test_experiment_config_carries_the_owner_cap() -> None:
     experiment = load_experiment(EXPERIMENT_JSON)
-    assert experiment.max_usd_total is None
-    assert experiment.note.startswith("TODO-OWNER")
-    with pytest.raises(CapNotSet, match="max_usd_total"):
-        experiment_cap(experiment)
+    assert experiment.max_usd_total == 10.0
+    assert experiment_cap(experiment) == 10.0
 
 
 def test_experiment_cap_is_read_and_validated(tmp_path: Path) -> None:

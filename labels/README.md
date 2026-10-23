@@ -51,24 +51,17 @@ in step with `B_DEFINITION` in `src/evalh/worksheet.py`):
   label is about content support; whether the markers are valid is already measured by
   `production-rag`'s own citation rule.
 
-## Open decision (owner): refusals
-
-TODO-OWNER: choose one before labelling, and write the choice here.
+## Refusals (owner's decision, 2026-10-23)
 
 An answer is a refusal when its text declines to answer (for example "The documentation provided
-does not answer this question."). 7 of the 63 are flagged as refusals by the pipeline. Go by what
-the sheet shows, not by the flag: one flagged answer, llama-3b on q0003, is a short real answer,
-and in 3 of the 7 (llama-3b on q0034 and q0035, qwen on q0035) the sentence is the pipeline's
-fixed refusal substituted for a model reply it could not parse, which is not the model's choice to
-refuse. The sheet does not tell you which is which, to stay blind.
+does not answer this question."). It is labelled like any other answer: `true` (supported) only
+when the passages really do not contain the answer to the question, `false` when they do. The same
+sentence is in the sheet and in both B rubrics.
 
-- **Option 1:** a refusal is `true` (supported) if and only if the passages really do not contain
-  the answer, and `false` if they do.
-- **Option 2:** refusals are left unlabelled (`LABEL:` empty). They are then excluded from suite
-  B's agreement and reported separately.
-
-Option 2 makes the agreement number cover only answers that assert something; option 1 keeps all
-63 but asks the labeller to judge whether the passages hold the answer. Neither is the default.
+7 of the 63 answers are flagged as refusals by the pipeline. Go by what the sheet shows, not by the
+flag: one flagged answer is a short real answer, and in 3 of the 7 the sentence is the pipeline's
+fixed refusal substituted for a model reply it could not parse. Label all 63. The 3 substituted
+rows are excluded from the primary analysis and kept in the 63-case sensitivity row (`PREREG.md`).
 
 ## Blind protocol
 

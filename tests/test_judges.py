@@ -122,13 +122,13 @@ def make_rubrics(tmp_path: Path, status: str) -> Path:
 # ---------------------------------------------------------------------------
 # Rubric files and the registry
 # ---------------------------------------------------------------------------
-def test_shipped_rubrics_are_drafts_with_owner_marker() -> None:
+def test_shipped_rubrics_are_approved_and_frozen() -> None:
     for stem in ("A_v1", "A_v2", "B_v1", "B_v2"):
         text = (RUBRICS_DIR / f"{stem}.md").read_text(encoding="utf-8")
-        assert text.split("\n", 1)[0] == "status: draft"
-        assert "TODO-OWNER: rewrite or approve" in text
+        assert text.split("\n", 1)[0] == "status: approved"
+        assert "TODO-OWNER" not in text
         rubric = load_rubric(stem)
-        assert not rubric.approved
+        assert rubric.approved
         assert rubric.system and rubric.prompt_template
 
 
@@ -361,9 +361,11 @@ def test_live_call_on_draft_rubric_is_refused(tmp_path: Path) -> None:
         )
 
 
-def test_default_shipped_rubric_is_refused_live(tmp_path: Path) -> None:
+def test_a_draft_rubric_is_refused_live(tmp_path: Path) -> None:
+    (tmp_path / "d").mkdir()
+    rubrics = make_rubrics(tmp_path / "d", "draft")
     with pytest.raises(DraftRubricError):
-        build_judge("B-v1-llama3b", cache_dir=tmp_path / "c", offline=False)
+        build_judge("B-v1-llama3b", cache_dir=tmp_path / "c", offline=False, rubrics_dir=rubrics)
 
 
 def test_replay_and_allow_draft_and_approved_are_allowed(tmp_path: Path) -> None:
@@ -710,3 +712,15 @@ def test_verdict_round_trips_through_json() -> None:
         case_a()
     )
     assert Verdict.from_dict(json.loads(json.dumps(verdict.as_dict()))) == verdict
+
+
+def test_rubrics_match_the_hashes_frozen_with_the_preregistration() -> None:
+    """Editing a frozen rubric needs a dated amendment in PREREG.md and a new hash file entry."""
+    frozen = {}
+    for line in (
+        (RUBRICS_DIR.parent / "results" / "rubric_hashes.txt").read_text("utf-8").splitlines()
+    ):
+        if line and not line.startswith("#"):
+            stem, digest = line.split()
+            frozen[stem] = digest
+    assert frozen == {stem: load_rubric(stem).sha256 for stem in ("A_v1", "A_v2", "B_v1", "B_v2")}

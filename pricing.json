@@ -1,20 +1,20 @@
 {
   "anthropic:claude-haiku-4-5": {
-    "input_usd_per_mtok": null,
-    "output_usd_per_mtok": null,
-    "pinned_on": null,
-    "source": "TODO-OWNER: pin from the provider's pricing page"
+    "input_usd_per_mtok": 1.0,
+    "output_usd_per_mtok": 5.0,
+    "pinned_on": "2026-10-23",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing (base input $1 / MTok, output $5 / MTok; checked 2026-10-23)"
   },
   "ollama:llama3.2:3b": {
     "input_usd_per_mtok": 0.0,
     "output_usd_per_mtok": 0.0,
-    "pinned_on": null,
+    "pinned_on": "2026-10-23",
     "source": "local, no per-token price"
   },
   "ollama:qwen2.5:7b-instruct-q3_K_M": {
     "input_usd_per_mtok": 0.0,
     "output_usd_per_mtok": 0.0,
-    "pinned_on": null,
+    "pinned_on": "2026-10-23",
     "source": "local, no per-token price"
   }
 }

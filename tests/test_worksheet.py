@@ -14,7 +14,7 @@ from evalh.worksheet import (
     B_CITATION_RULE,
     B_CLAIM_RULE,
     B_DEFINITION,
-    B_REFUSAL_TODO,
+    B_REFUSAL_RULE,
     B_RUBRIC_SENTENCES,
     B_SUPPORTED_RULE,
     B_UNSUPPORTED_RULE,
@@ -82,28 +82,24 @@ def test_sheet_states_the_shared_definition_verbatim(sheet: tuple[Path, Path]) -
         assert sentence in head
 
 
-def test_definition_is_explicit_on_claims_citations_and_leaves_refusals_to_the_owner() -> None:
+def test_definition_is_explicit_on_claims_citations_and_refusals() -> None:
     assert "every factual claim" in B_CLAIM_RULE
     assert "Ignore citation markers" in B_CITATION_RULE
     assert "never changes the label" in B_CITATION_RULE
-    assert "TODO-OWNER: choose one" in B_REFUSAL_TODO
-    assert "Option 1" in B_REFUSAL_TODO and "Option 2" in B_REFUSAL_TODO
-    assert "refus" in B_REFUSAL_TODO
-    assert "TODO-OWNER" not in "".join(B_RUBRIC_SENTENCES)
-    assert B_DEFINITION.endswith(B_REFUSAL_TODO)
+    assert "refusal" in B_REFUSAL_RULE and "really do not contain" in B_REFUSAL_RULE
+    assert "TODO-OWNER" not in B_DEFINITION
+    assert B_DEFINITION.endswith(B_REFUSAL_RULE)
 
 
 @pytest.mark.parametrize("stem", ["B_v1", "B_v2"])
 def test_b_rubrics_state_the_same_rules_as_the_worksheet(stem: str) -> None:
     text = (RUBRICS / f"{stem}.md").read_text("utf-8")
-    head, _, rest = text.partition("## system")
-    assert text.startswith("status: draft\n")
+    _, _, rest = text.partition("## system")
+    assert text.startswith("status: approved\n")
     _, _, prompt = rest.partition("## prompt")
     for sentence in B_RUBRIC_SENTENCES:
         assert _squash(sentence) in _squash(prompt), sentence
-    # the open refusal decision is an owner note above the first heading, never sent to a judge
-    assert "TODO-OWNER" in head and "refusal" in head
-    assert "TODO-OWNER" not in rest
+    assert "TODO-OWNER" not in text
 
 
 def test_b_rubrics_agree_on_citations_and_v2_adds_failure_modes() -> None:

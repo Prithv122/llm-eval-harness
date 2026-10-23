@@ -1,4 +1,4 @@
 {
-  "max_usd_total": null,
-  "note": "TODO-OWNER: the hard dollar cap for every hosted call in this experiment, all runs together"
+  "max_usd_total": 10.0,
+  "note": "Owner's cap of 2026-10-23: $10 for every hosted call in this experiment, all runs together, retries and exploratory runs included (PREREG.md section 8)."
 }

@@ -32,10 +32,9 @@ _NOTE = re.compile(r"^NOTE:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
 # ---------------------------------------------------------------------------
 # The one definition of "supported" for suite B.
 #
-# The first four sentences are the rules. They appear verbatim in the labelling sheet and in both
-# B rubrics (`rubrics/B_v1.md`, `rubrics/B_v2.md`); a test checks the rubric files contain them,
-# because a rubric file cannot import Python. The refusal paragraph is an open owner decision: it
-# goes to the sheet only, and the rubrics stay silent on refusals until the owner chooses.
+# Five sentences, the last one for refusals. They appear verbatim in the labelling sheet and in
+# both B rubrics (`rubrics/B_v1.md`, `rubrics/B_v2.md`); a test checks the rubric files contain
+# them, because a rubric file cannot import Python.
 # ---------------------------------------------------------------------------
 B_CLAIM_RULE = (
     "The unit of judgement is every factual claim in the answer, not the answer's overall "
@@ -53,25 +52,25 @@ B_CITATION_RULE = (
     "Ignore citation markers such as [2] when deciding: a wrong, missing or misplaced marker "
     "never changes the label, and a correct marker never makes an unsupported claim supported."
 )
-B_REFUSAL_TODO = (
-    "TODO-OWNER: choose one rule for an answer whose text declines to answer (for example "
-    '"The documentation provided does not answer this question."), and record the choice in '
-    "`labels/README.md` before labelling. Option 1: a refusal is supported if and only if the "
-    "passages really do not contain the answer (`true`), and unsupported if they do (`false`). "
-    "Option 2: refusals are not labelled, so leave `LABEL:` empty; they are excluded from "
-    "suite B's agreement and reported separately."
+B_REFUSAL_RULE = (
+    "A refusal (an answer that declines to answer, for example by saying the documentation "
+    "does not answer the question) is SUPPORTED only when the passages really do not contain "
+    "the answer to the question, and NOT supported when they do."
 )
 
-#: The sentences both B rubrics must contain verbatim (checked by a test).
+#: The sentences both B rubrics must contain verbatim (checked by a test). The refusal rule is
+#: the owner's choice of 2026-10-23 (PREREG.md section 2): a refusal is judged like any other
+#: claim, "the passages do not answer this", against the passages shown.
 B_RUBRIC_SENTENCES: tuple[str, ...] = (
     B_CLAIM_RULE,
     B_SUPPORTED_RULE,
     B_UNSUPPORTED_RULE,
     B_CITATION_RULE,
+    B_REFUSAL_RULE,
 )
 
 #: The full definition, used verbatim in the sheet instructions.
-B_DEFINITION = "\n".join(f"- {rule}" for rule in (*B_RUBRIC_SENTENCES, B_REFUSAL_TODO))
+B_DEFINITION = "\n".join(f"- {rule}" for rule in B_RUBRIC_SENTENCES)
 
 INSTRUCTIONS = f"""\
 # Suite B labelling sheet (blind)

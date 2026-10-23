@@ -150,10 +150,10 @@ class JudgeSpec:
 
 QWEN_7B = "qwen2.5:7b-instruct-q3_K_M"
 LLAMA_3B = "llama3.2:3b"
-# Placeholder: before any hosted call the owner replaces this with a DATED SNAPSHOT id (an alias
-# can move to a newer model between runs) and pins that model's price in pricing.json under
-# "anthropic:<this id>". Changing it is a one-line edit here; the model is part of the cache key,
-# and `Verdict.model` records which model actually answered.
+# The hosted (secondary) judge, chosen 2026-10-23 with its price pinned in pricing.json. The
+# provider publishes this id with no dated variant, so `Verdict.model` records the model that
+# actually answered on every call. Haiku 4.5 rather than a newer Haiku: the newer one rejects a
+# non-default temperature, and every judge here runs at temperature 0 (PREREG.md section 3).
 HOSTED_JUDGE_MODEL = "claude-haiku-4-5"
 
 

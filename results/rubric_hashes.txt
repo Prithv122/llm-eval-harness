@@ -1,0 +1,5 @@
+# SHA-256 of each rubric's system text and prompt template as sent to the judge (evalh.judges.Rubric.sha256), not of the whole file. Frozen with PREREG.md on 2026-10-23.
+A_v1 17ebcc062605a6458789017e1d058576af43b1907fb7090fb428a7a83bc0906a
+A_v2 62c8b52125941de7eca3a4cdb94a70559d3a0e0431a249f3001a2b27f9c47b3e
+B_v1 9f7f025e8c2cd1852b3fbf7d7d46abac9ed734beafd106fad74e6b07a9386831
+B_v2 77c44054b08070ad8e5bf1531db3f6ae950d1e1890ddd416e824baa4419e9c0a
