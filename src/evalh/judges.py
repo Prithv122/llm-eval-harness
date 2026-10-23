@@ -35,6 +35,7 @@ from .providers import (
     OpenRouterProvider,
     ProviderError,
     extract_json,
+    is_replaying,
 )
 
 RUBRICS_DIR = Path(__file__).resolve().parents[2] / "rubrics"
@@ -214,6 +215,10 @@ class RubricJudge:
                 json_object=True,
             )
         except ProviderError as exc:
+            # In replay a cache miss means the published run did not make this call. Recording it
+            # as a failed verdict would quietly change a replayed number, so it stops the run.
+            if is_replaying(self.provider):
+                raise
             return Verdict(
                 case_id=case.case_id, judge_id=self.judge_id, label=None, error=f"provider: {exc}"
             )

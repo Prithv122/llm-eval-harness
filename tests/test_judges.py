@@ -394,10 +394,10 @@ def test_cache_is_outermost_so_replay_never_reaches_wrap_or_inner(tmp_path: Path
     assert second.cached is True
     assert (second.label, second.raw) == (first.label, first.raw)
 
-    # A miss in replay is a provider error -> a None verdict, and still no call out.
+    # A miss in replay stops the run rather than becoming a failed verdict, and never calls out.
     other = Case("a4", "A", {"section": "different text", "setting": "x"}, True)
-    miss = replay.judge(other)
-    assert miss.label is None and miss.error.startswith("provider: replay mode")
+    with pytest.raises(ProviderError, match="replay mode"):
+        replay.judge(other)
     assert (len(wrap_calls), len(inner.calls)) == (1, 1)
 
 
