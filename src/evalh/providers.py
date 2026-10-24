@@ -7,7 +7,8 @@ what a judge needs. Changes from the source:
   another model mid-run: a silent fallback would attribute one model's verdicts to another.
 - The OpenRouter referrer headers that named the source project are removed.
 - `MODEL_ARMS` / `build_provider` are replaced by this repo's own judge config.
-- `AnthropicProvider` is added (stdlib `urllib`, Messages API) as the hosted judge.
+- `AnthropicProvider` is added (stdlib `urllib`, Messages API) as the hosted judge, with an
+  optional workspace id for keys that are not scoped to a workspace.
 - `ReplayMiss` (a `ProviderError`) marks a replay-mode cache miss, so a runner can tell "the
   published run never made this call" from "the model could not be reached".
 - `LLMResponse.created_at` and a `CachedProvider` that stamps it, so a verdict can say when its
@@ -305,10 +306,16 @@ class AnthropicProvider:
     the Messages API has no JSON mode, so the judge prompt itself asks for a JSON object.
     Only transient failures are retried (HTTP 429, 5xx, an overloaded error body); a 400 or 401
     fails at once, because retrying a bad request or a bad key only costs time.
+
+    A key that is not scoped to a workspace is refused unless the request names one, so an
+    optional `ANTHROPIC_WORKSPACE_ID` is sent as the `anthropic-workspace-id` header. It is
+    looked up like the key (environment, then credential store) and is not sent when unset.
+    It does not change the reply, so it is not part of the cache key.
     """
 
     model_name: str
     api_key: str | None = None
+    workspace_id: str | None = None
     timeout: float = 120.0
     max_retries: int = 2
     backoff_s: float = 1.0
@@ -316,6 +323,7 @@ class AnthropicProvider:
 
     def __post_init__(self) -> None:
         self.api_key = self.api_key or get_secret("ANTHROPIC_API_KEY") or ""
+        self.workspace_id = self.workspace_id or get_secret("ANTHROPIC_WORKSPACE_ID") or ""
 
     @property
     def name(self) -> str:
@@ -356,6 +364,8 @@ class AnthropicProvider:
             payload["system"] = system
 
         headers = {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION}
+        if self.workspace_id:
+            headers["anthropic-workspace-id"] = self.workspace_id
         started = time.perf_counter()
         data: dict[str, Any] = {}
         for attempt in range(self.max_retries + 1):

@@ -177,7 +177,9 @@ uv run evalh gate --baseline base.json --candidate cand.json
 ```
 
 Live judge runs need [Ollama](https://ollama.com) with `qwen2.5:7b-instruct-q3_K_M` and `llama3.2:3b`, or,
-for the hosted judge, `ANTHROPIC_API_KEY` in the environment. The committed replay bundle
+for the hosted judge, `ANTHROPIC_API_KEY` in the environment (plus `ANTHROPIC_WORKSPACE_ID` if the key is not
+scoped to a workspace; both can also come from the OS credential store with the `secrets` extra and
+`SECRETS_SERVICE`). The committed replay bundle
 (`evalh cache import`) answers every judge call offline.
 
 ## 7. What I'd change at 100x scale

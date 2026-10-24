@@ -64,6 +64,8 @@ def patch_post(monkeypatch: pytest.MonkeyPatch, *replies: Any) -> list[dict]:
 
 
 def test_request_is_built_to_the_messages_api_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID", raising=False)
     calls = patch_post(monkeypatch, GOOD)
     provider = AnthropicProvider("claude-haiku-4-5", api_key="test-key")
     provider.complete(
@@ -138,6 +140,55 @@ def test_key_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     calls = patch_post(monkeypatch, GOOD)
     AnthropicProvider("m").complete("hi")
     assert calls[0]["headers"]["x-api-key"] == "env-key"
+
+
+def test_workspace_id_is_sent_as_its_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID", raising=False)
+    calls = patch_post(monkeypatch, GOOD)
+    AnthropicProvider("m", api_key="k", workspace_id="wrkspc_test").complete("hi")
+    assert calls[0]["headers"] == {
+        "x-api-key": "k",
+        "anthropic-version": "2023-06-01",
+        "anthropic-workspace-id": "wrkspc_test",
+    }
+
+
+def test_workspace_id_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.setenv("ANTHROPIC_WORKSPACE_ID", "  wrkspc_env  ")
+    calls = patch_post(monkeypatch, GOOD)
+    AnthropicProvider("m", api_key="k").complete("hi")
+    assert calls[0]["headers"]["anthropic-workspace-id"] == "wrkspc_env"
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_no_workspace_header_when_unset_or_blank(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    if value is None:
+        monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID", raising=False)
+    else:
+        monkeypatch.setenv("ANTHROPIC_WORKSPACE_ID", value)
+    calls = patch_post(monkeypatch, GOOD)
+    AnthropicProvider("m", api_key="k").complete("hi")
+    assert "anthropic-workspace-id" not in calls[0]["headers"]
+
+
+def test_workspace_id_is_not_part_of_the_cache_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The header only routes billing, so a reply cached without it replays with it."""
+    monkeypatch.setenv("SECRETS_NO_KEYRING", "1")
+    monkeypatch.delenv("ANTHROPIC_WORKSPACE_ID", raising=False)
+    calls = patch_post(monkeypatch, GOOD)
+    cache = JsonCache(tmp_path)
+    CachedProvider(AnthropicProvider("m", api_key="k"), cache).complete("hi")
+    scoped = AnthropicProvider("m", api_key="k", workspace_id="wrkspc_test")
+    hit = CachedProvider(scoped, JsonCache(tmp_path), offline=True).complete("hi")
+    assert hit.cached is True
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("bad", [{}, {"content": "text"}, {"error": "x"}, {"content": None}])
