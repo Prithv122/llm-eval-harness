@@ -138,6 +138,15 @@ wrong or easy to over-read. All fixed before any judge ran:
   to a workspace, so the API wants an `anthropic-workspace-id` header. Both stopped at the first call with 0
   verdicts; the ledger books its worst case for an errored call ($0.0025 each, $0.0051 total), though a rejected
   request should not be billed. No code change: the fix is a workspace-scoped key for this project.
+- **Attempt 3** (`06eca46`): the key stored for this project is byte-identical to the shared one (same hash),
+  so the same 400. The owner chose to keep the key and send the workspace id instead.
+- **Change** (`544fffb`): `AnthropicProvider` takes an optional `workspace_id`, falling back to
+  `ANTHROPIC_WORKSPACE_ID` (environment, then credential store, like the key), and sends it as
+  `anthropic-workspace-id` only when set, so requests without it are unchanged. It is not part of the cache key
+  (it routes billing, not the reply), which a test checks, so replay is unaffected. 6 tests; local CI replay on
+  a fresh clone of `544fffb`: ruff clean, 412 passed, coverage 93%, case counts and gate steps as the workflow.
+- **Spend ceiling for the hosted runs: $2.00 cumulative** (owner, 2026-10-25), tighter than the $10 file cap,
+  enforced with `--max-usd` set to what is left of $2.00 on each run.
 
 ## Rejected approaches
 
