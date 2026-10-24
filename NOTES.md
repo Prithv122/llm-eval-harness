@@ -170,6 +170,28 @@ wrong or easy to over-read. All fixed before any judge ran:
   closer to me. Whether it is close enough needs more labelled cases; at n = 60-76 Haiku's CIs are +/-0.22 to +/-0.34 wide.
   That is the honest headline for the hosted run, and it is secondary.
 
+### 2026-10-25 — final docs and ship gate (local; hosted CI not used, repo not published)
+
+- **Docs:** README section 7 (conclusions: the frozen verdict first, Haiku as secondary; then the 100x changes),
+  INTERVIEW (five answers and a pitch), RESUME_BULLET (two bullets, roles, keywords). `.env.example` now lists
+  `ANTHROPIC_WORKSPACE_ID` and `SECRETS_SERVICE` and says no registered judge uses OpenRouter.
+- **Ship gate on a fresh clone with a fresh install (`bb9eeb8`):** README "How to run" verbatim (`uv sync`,
+  `pytest` 412 passed, `cases build --check` A=76 B=63 B_swap=56, rule `agree`, the README's mechanism example
+  exits 1); then the CI workflow in order (`uv sync --all-groups`, `SECRETS_NO_KEYRING=1`): ruff check and format
+  clean, 412 passed, coverage 93%, case counts, gate passes the identical rerun, gate exits 1 on the injected
+  regression in paired and band mode.
+- **Reproducibility:** `cache import` then `--replay` for all 13 judge runs: 890 of 890 verdicts identical on
+  label, raw reply, reason, tokens, model, rubric hash and timestamp. All 10 agreement and rank tables in
+  `results/analysis/` and all 5 gate inputs regenerate identically from the replayed verdicts (the cost tables
+  carry wall-clock latency, so they are records, not replay outputs); the
+  gate outputs reproduce (p = 8.882e-14, 0.25, 0.875); the per-arm table's point values recompute exactly. All 78
+  three-decimal numbers in the README appear in a committed analysis table.
+- **Security:** no real key in tracked files or in any commit of any branch (only the header name in code and
+  fake test keys match); no `.env` tracked; no assistant-named file now or ever; `CLAUDE.md` ignored globally;
+  attribution grep 0; one author. `pip-audit` 2.9.0 on the 48 locked packages: no known vulnerabilities.
+- **Differences from the hosted runner:** Windows 11, not ubuntu; `--basetemp` in a scratch directory and
+  `-p no:cacheprovider`; `UV_NO_CACHE=1`. Hosted Actions was not run: the repo is not published yet.
+
 ## Rejected approaches
 
 | Approach | Why rejected |
@@ -181,6 +203,9 @@ wrong or easy to over-read. All fixed before any judge ran:
 
 ## Open questions
 
-- [ ] Primary judge per suite, hosted model and spend cap (owner, in `PREREG.md`)
-- [ ] How a correct refusal is labelled in suite B (7 of 63 are refusals)
-- [ ] Which injected regression proves the gate: a worse model's answers, or answers swapped between questions
+- [x] Primary judge per suite, hosted model and spend cap (owner, in `PREREG.md`): rubric v2 x qwen 7B per
+  suite, `claude-haiku-4-5` as a secondary, $10 cap (section 3 and 8); the owner later held hosted runs to $2.00
+- [x] How a correct refusal is labelled in suite B (7 of 63 are refusals): supported only when the passages do not
+  contain the answer (`PREREG.md` section 2)
+- [x] Which injected regression proves the gate: answers swapped between questions is the mechanism test; a worse
+  model's answers is a sensitivity row allowed not to trip (`PREREG.md` section 7)

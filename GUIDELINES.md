@@ -28,12 +28,12 @@ hosted judge), content-addressed JSON cache with replay, numpy for the bootstrap
 
 ## Acceptance criteria
 
-- [ ] `evalh cases build --check` prints A=76, B=63; the counts are asserted in tests
-- [ ] Kappa, bootstrap CI, balanced accuracy, bad-class P/R, unparseable rate per suite and judge
-- [ ] Deterministic baselines reported; an LLM judge that does not beat them is the result
-- [ ] Spend guard: worst-case estimate, refusal without approval, stop at cap, no fallback judge
-- [ ] Gate trips on an injected regression and passes an identical rerun
-- [ ] `PREREG.md` frozen before any real judge call; every README number replays offline
+- [x] `evalh cases build --check` prints A=76, B=63; the counts are asserted in tests
+- [x] Kappa, bootstrap CI, balanced accuracy, bad-class P/R, unparseable rate per suite and judge
+- [x] Deterministic baselines reported; an LLM judge that does not beat them is the result
+- [x] Spend guard: worst-case estimate, refusal without approval, stop at cap, no fallback judge
+- [x] Gate trips on an injected regression and passes an identical rerun
+- [x] `PREREG.md` frozen before any real judge call; every README number replays offline
 
 ## Project-specific notes
 
