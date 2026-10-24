@@ -1,0 +1,39 @@
+{
+  "complete": false,
+  "configured_model": "claude-haiku-4-5",
+  "finished": "2026-10-24T19:51:15+00:00",
+  "git_commit": "fa19402d364831878a7b8af98b15e91eb637878f",
+  "git_dirty": false,
+  "judge_id": "A-v1-haiku",
+  "ledger": {
+    "completion_tokens": 40,
+    "cost_per_100_cases": 0.0523,
+    "cost_usd": 0.000523,
+    "cost_usd_new_calls": 0.000523,
+    "latency_n": 1,
+    "latency_s": {
+      "mean": 1.3715077000088058,
+      "p50": 1.3715077000088058,
+      "p95": 1.3715077000088058,
+      "total": 1.3715077000088058
+    },
+    "n_cached": 0,
+    "n_calls": 1,
+    "prompt_tokens": 323
+  },
+  "max_usd": 1.99,
+  "models": [
+    "claude-haiku-4-5-20251001"
+  ],
+  "n_cases": 1,
+  "n_cases_expected": 76,
+  "n_done": 1,
+  "rubric_sha256": "17ebcc062605a6458789017e1d058576af43b1907fb7090fb428a7a83bc0906a",
+  "started": "2026-10-24T19:51:14+00:00",
+  "stop_message": "",
+  "stopped": null,
+  "stopped_at_case": null,
+  "suite": "A",
+  "tag": "smoke",
+  "written_beside_complete_run": false
+}
