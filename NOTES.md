@@ -148,6 +148,28 @@ wrong or easy to over-read. All fixed before any judge ran:
 - **Spend ceiling for the hosted runs: $2.00 cumulative** (owner, 2026-10-25), tighter than the $10 file cap,
   enforced with `--max-usd` set to what is left of $2.00 on each run.
 
+### 2026-10-25 — hosted Haiku 4.5: the first judge to beat the rules, still not gate-worthy
+
+- **Auth smoke test** (`27007c0`): one call, `--limit 1` (smoke tag, never a result), workspace header on, the
+  owner's existing key: answered, parsed, $0.0005 by usage. Then the four approved runs from that clean tree, each
+  with `--approve-usd` equal to its printed figure and `--max-usd` set to what was left of the $2.00 ceiling.
+- **Runs** (`b67e8b1`): A-v1, A-v2, B-v1, B-v2, 278 of 278 verdicts, 0 provider errors, 0 stops, about 6 min,
+  model `claude-haiku-4-5-20251001`. 2 unparseable on B-v2: a stray `"` before the closing brace, both meant
+  "pass"; counted against the judge, no retry, as frozen. Haiku wraps its JSON in a code fence; the parser
+  already handled that.
+- **Spend:** $0.4811 for the four runs by usage, $0.0005 smoke, $0.0076 booked worst case for the three rejected
+  calls; log total $0.4893, inside the $2.00 ceiling and the $10 cap. Run metadata reads higher ($0.4999)
+  because it prices cached replies too; the spend log counts new calls only.
+- **Replay:** fresh clone of `b67e8b1`, no key available, `cache import`, `--replay`: 278 of 278 identical on
+  every content field and timestamp. Bundle 872 entries.
+- **Result:** A 0.399 (v1) / 0.513 (v2), B 0.412 / 0.386 (parsed 0.439). Every paired difference against the rule
+  is above 0, the only judge where that holds. No lower bound reaches 0.40 (best 0.241), so under the frozen
+  rule it would still read "not trustworthy", and the pre-registered verdict, which rests on the primary judge
+  only, is unchanged. Rubric v1 orders the three answer models exactly as my labels do.
+- **How I read it:** the local 7B and 3B judges were the bottleneck, not the task: a stronger judge is clearly
+  closer to me. Whether it is close enough needs more labelled cases; at n = 60-76 Haiku's CIs are +/-0.22 to +/-0.34 wide.
+  That is the honest headline for the hosted run, and it is secondary.
+
 ## Rejected approaches
 
 | Approach | Why rejected |

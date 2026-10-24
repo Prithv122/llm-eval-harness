@@ -5,9 +5,10 @@
 **Status:** pre-registered (`PREREG.md`, frozen before any judge call) and run on the primary local judge.
 **Result: on both tasks the LLM judge is not trustworthy enough to gate CI; the gate stays deterministic.** The
 same judge does reliably catch gross failures (answers swapped between questions). The local secondary judges
-(rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Swapping in a worse
-answer model does not trip the gate, though a perfect judge would have caught one of the two. Hosted Haiku 4.5 is
-not run yet. Every number below replays offline from the committed bundle.
+(rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Hosted Haiku 4.5 (a
+secondary judge, $0.48) is the first to beat the rule on both tasks, but its kappa lower bounds stay below 0.40, so
+it is not gate-worthy at these sample sizes either. Swapping in a worse answer model does not trip the gate, though
+a perfect judge would have caught one of the two. Every number below replays offline from the committed bundle.
 **Stack:** Python 3.12 · stdlib `urllib` providers (local Ollama, one hosted judge) · content-addressed
 response cache with offline replay · numpy bootstrap · pytest · ruff. Not deployed: it is a measurement tool.
 
@@ -119,7 +120,9 @@ first, where my labels rank it last (Kendall tau -0.33 over 3 models). n = 20 pe
 sign, not a measurement.
 
 **Secondary judges** (pre-registered as reported, not confirmatory; no verdict rests on them). Same cases and
-settings, 417 verdicts, 0 unparseable, 0 provider errors. Strict kappa [95% CI], and whether it beats the rule:
+settings. Local: 417 verdicts, 0 unparseable, 0 provider errors. Hosted `claude-haiku-4-5` (snapshot
+`20251001`): 278 verdicts, 2 unparseable (malformed JSON, counted against it), 0 provider errors. Strict kappa
+[95% CI]; ✔ marks a judge whose paired difference against the rule has a CI above 0:
 
 | Judge | Suite A (n = 76) | Bad caught | Suite B (n = 60) | Bad caught | Passes on B |
 |---|---|---|---|---|---|
@@ -127,16 +130,29 @@ settings, 417 verdicts, 0 unparseable, 0 provider errors. Strict kappa [95% CI],
 | rubric v1 x qwen 7B | 0.183 [0.000, 0.388] | 3 of 22 | 0.103 [-0.184, 0.426] | 2 of 12 | 54 of 60 |
 | rubric v1 x llama 3B | 0.082 [-0.048, 0.203] | 19 of 22 | -0.017 [-0.067, 0.000] | 11 of 12 | 3 of 60 |
 | rubric v2 x llama 3B | 0.211 [0.009, 0.386] | 15 of 22 | 0.048 [-0.032, 0.146] | 11 of 12 | 10 of 60 |
+| rubric v1 x Haiku 4.5 | 0.399 [0.177, 0.612] ✔ | 7 of 22 | 0.412 [0.030, 0.712] ✔ | 7 of 12 | 46 of 60 |
+| rubric v2 x Haiku 4.5 | 0.513 [0.241, 0.734] ✔ | 12 of 22 | 0.386 [0.067, 0.661] ✔ | 8 of 12 | 42 of 60 |
 
-None beats its rule (every paired difference CI includes 0) and none has a lower bound near 0.60, so the primary
-result does not hinge on the rubric or model chosen. The two models fail in opposite directions: qwen passes
+**Haiku is the only judge that beats the rules**, on both suites and both rubrics (difference vs the rule: A
++0.310 [0.019, 0.655] and +0.424 [0.135, 0.776]; B +0.344 [0.051, 0.576] and +0.318 [0.082, 0.539]). It also orders
+production-rag's three models as my labels do with rubric v1. It is still not gate-worthy: under the pre-registered
+rule a lower bound of 0.40 or less means "not trustworthy", and Haiku's best is 0.241. Two of its four rule
+comparisons clear 0 by less than 0.06, and these are 4 of 10 secondary comparisons, so I read it as "a stronger model is clearly closer;
+more labelled cases would be needed to know if it is close enough", not as a measured pass. Parsed-only, B-v2 is
+0.439 [0.095, 0.724]: the 2 malformed replies cost it a little.
+
+None of the local judges beats its rule (every paired difference CI includes 0) and none has a lower bound near
+0.60, so the primary result does not hinge on the local rubric or model chosen. The two local models fail in
+opposite directions: qwen passes
 almost everything, llama 3B fails almost everything (it flags 46 of 48 good B answers under v1), so llama's high
 "bad caught" is a side effect of rejecting everything, not discrimination. Rubric v2 has the higher kappa on A
-for both models (point estimates; the CIs overlap). On B, every judge ranks its own production-rag model first:
+for all three models (point estimates; the CIs overlap). On B, each local judge ranks its own production-rag model first:
 for qwen by a wide margin (95% passed on both rubrics vs my 70%), for llama by at most one answer, which is noise.
 
 **Cost.** Local, so $0. Mean latency per case on a 4 GB laptop GPU: 10.7 s (A), 17.3 s (B), p95 14.5 s / 33.7 s
-for the primary judge; llama 3B takes about half as long (5.3-10.1 s mean).
+for the primary judge; llama 3B takes about half as long (5.3-10.1 s mean). Hosted Haiku 4.5: **$0.48 for all
+four runs** by recorded usage (278 calls; $0.07-0.31 per 100 cases, B costs more because its prompts carry the
+passages), 1.2-1.5 s mean latency. The printed worst case was $2.00; the run used about a quarter of it.
 
 Tables: `results/analysis/`. Verdicts with the model, rubric hash and timestamps: `results/verdicts/`.
 
