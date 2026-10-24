@@ -93,6 +93,32 @@ wrong or easy to over-read. All fixed before any judge ran:
 - **Not done:** secondary judges (rubric v1, llama 3B, hosted Haiku under the $10 cap), the worse-model
   sensitivity gate, INTERVIEW, RESUME_BULLET, README section 7, ship gate.
 
+### 2026-10-24 — local secondary judges: none beats its rule
+
+- **Runs** (frozen protocol, clean tree at `04bf43e`, committed `3f03b4c`): rubric v1 x qwen 7B, then rubric v1
+  and v2 x llama 3.2 3B, on A (76) and B (63). 417 of 417 verdicts, 0 unparseable, 0 provider errors, 0 stops,
+  62 min (17:54-18:56 UTC). No hosted call, no label or rubric change.
+- **Replay:** a fresh clone of `3f03b4c`, `cache import`, then `--replay` for all nine runs (these six, the two
+  primaries and the swap set): 612 of 612 verdicts identical on label, raw reply, reason, tokens, model, rubric
+  hash and timestamp, every call served from the bundle. The bundle holds 600 entries for 612 verdicts because
+  each B run had 3 byte-identical prompts (cached hits), 4 B runs x 3 = 12.
+- **Result:** on A the kappas are 0.183 (v1 qwen), 0.082 (v1 llama), 0.211 (v2 llama); on B 0.103, -0.017,
+  0.048. No paired difference against the rule excludes 0. The primary verdict does not depend on which rubric
+  or model was picked.
+- **What I learned from it:** the two models fail in opposite directions. Qwen says "pass" to almost anything
+  (v1 on A catches 3 of 22 bad with zero false alarms); llama 3B says "fail" to almost anything (passes 3 of 60
+  B answers under v1). Raw agreement and "bad caught" each look good for one of them and mean nothing alone,
+  which is why kappa is the headline. Rubric v2 helps both models on A (point estimate only).
+- **Self-preference, again exploratory:** each judge ranks its own production-rag model first. For qwen it is
+  real in size (95% vs my 70% on both rubrics); for llama it is one answer, so noise.
+- **Hosted estimate** (computed offline from the rendered prompts with the harness's own bound, no provider
+  built): worst case $0.24 (A v1), $0.31 (A v2), $0.70 (B v1), $0.75 (B v2), $2.00 summed as printed, against
+  the $10 cap with $0 spent. Not run: needs the owner's approval of each printed figure.
+- **Broken on the way, fixed:** `ruff format --check .` (a CI step) had failed since `04bf43e`: `A_primary.md`
+  and `B_primary.md` each held one cp1252 dash byte, written by redirecting `evalh agree` on Windows, where
+  Python's redirected output is not UTF-8. Re-encoded (one byte each, no content change). Redirect with
+  `PYTHONUTF8=1` on Windows.
+
 ## Rejected approaches
 
 | Approach | Why rejected |

@@ -4,8 +4,9 @@
 
 **Status:** pre-registered (`PREREG.md`, frozen before any judge call) and run on the primary local judge.
 **Result: on both tasks the LLM judge is not trustworthy enough to gate CI; the gate stays deterministic.** The
-same judge does reliably catch gross failures (answers swapped between questions). Secondary judges (rubric v1,
-`llama3.2:3b`, hosted Haiku 4.5) are not run yet. Every number below replays offline from the committed bundle.
+same judge does reliably catch gross failures (answers swapped between questions). The local secondary judges
+(rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Hosted Haiku 4.5 is not
+run yet. Every number below replays offline from the committed bundle.
 **Stack:** Python 3.12 · stdlib `urllib` providers (local Ollama, one hosted judge) · content-addressed
 response cache with offline replay · numpy bootstrap · pytest · ruff. Not deployed: it is a measurement tool.
 
@@ -102,7 +103,25 @@ answerers. I passed 70% of its answers (the lowest of the three); it passed 95% 
 first, where my labels rank it last (Kendall tau -0.33 over 3 models). n = 20 per model, so this is a warning
 sign, not a measurement.
 
-**Cost.** Local, so $0. Mean latency per case on a 4 GB laptop GPU: 10.7 s (A), 17.3 s (B), p95 14.5 s / 33.7 s.
+**Secondary judges** (pre-registered as reported, not confirmatory; no verdict rests on them). Same cases and
+settings, 417 verdicts, 0 unparseable, 0 provider errors. Strict kappa [95% CI], and whether it beats the rule:
+
+| Judge | Suite A (n = 76) | Bad caught | Suite B (n = 60) | Bad caught | Passes on B |
+|---|---|---|---|---|---|
+| rubric v2 x qwen 7B (primary) | 0.335 [0.036, 0.600] | 8 of 22 | 0.048 [-0.216, 0.367] | 2 of 12 | 52 of 60 |
+| rubric v1 x qwen 7B | 0.183 [0.000, 0.388] | 3 of 22 | 0.103 [-0.184, 0.426] | 2 of 12 | 54 of 60 |
+| rubric v1 x llama 3B | 0.082 [-0.048, 0.203] | 19 of 22 | -0.017 [-0.067, 0.000] | 11 of 12 | 3 of 60 |
+| rubric v2 x llama 3B | 0.211 [0.009, 0.386] | 15 of 22 | 0.048 [-0.032, 0.146] | 11 of 12 | 10 of 60 |
+
+None beats its rule (every paired difference CI includes 0) and none has a lower bound near 0.60, so the primary
+result does not hinge on the rubric or model chosen. The two models fail in opposite directions: qwen passes
+almost everything, llama 3B fails almost everything (it flags 46 of 48 good B answers under v1), so llama's high
+"bad caught" is a side effect of rejecting everything, not discrimination. Rubric v2 has the higher kappa on A
+for both models (point estimates; the CIs overlap). On B, every judge ranks its own production-rag model first:
+for qwen by a wide margin (95% passed on both rubrics vs my 70%), for llama by at most one answer, which is noise.
+
+**Cost.** Local, so $0. Mean latency per case on a 4 GB laptop GPU: 10.7 s (A), 17.3 s (B), p95 14.5 s / 33.7 s
+for the primary judge; llama 3B takes about half as long (5.3-10.1 s mean).
 
 Tables: `results/analysis/`. Verdicts with the model, rubric hash and timestamps: `results/verdicts/`.
 
