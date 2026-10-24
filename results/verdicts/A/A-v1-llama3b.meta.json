@@ -1,0 +1,39 @@
+{
+  "complete": true,
+  "configured_model": "llama3.2:3b",
+  "finished": "2026-10-24T18:28:52+00:00",
+  "git_commit": "04bf43ecbe868730cf45763df25546643b380e08",
+  "git_dirty": false,
+  "judge_id": "A-v1-llama3b",
+  "ledger": {
+    "completion_tokens": 1881,
+    "cost_per_100_cases": 0.0,
+    "cost_usd": 0.0,
+    "cost_usd_new_calls": 0.0,
+    "latency_n": 76,
+    "latency_s": {
+      "mean": 5.253928196052776,
+      "p50": 5.0382516499958,
+      "p95": 6.248611550006899,
+      "total": 399.29854290001094
+    },
+    "n_cached": 0,
+    "n_calls": 76,
+    "prompt_tokens": 31860
+  },
+  "max_usd": null,
+  "models": [
+    "llama3.2:3b"
+  ],
+  "n_cases": 76,
+  "n_cases_expected": 76,
+  "n_done": 76,
+  "rubric_sha256": "17ebcc062605a6458789017e1d058576af43b1907fb7090fb428a7a83bc0906a",
+  "started": "2026-10-24T18:22:12+00:00",
+  "stop_message": "",
+  "stopped": null,
+  "stopped_at_case": null,
+  "suite": "A",
+  "tag": "",
+  "written_beside_complete_run": false
+}
