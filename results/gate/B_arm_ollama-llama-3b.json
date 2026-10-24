@@ -1,0 +1,94 @@
+{
+  "suite": "B",
+  "judge_id": "B-v2-qwen7b",
+  "source": "evalh gate-input: suite B, set main, judge B-v2-qwen7b, arm ollama-llama-3b",
+  "key": "qid",
+  "rubric_sha256": "77c44054b08070ad8e5bf1531db3f6ae950d1e1890ddd416e824baa4419e9c0a",
+  "model": "qwen2.5:7b-instruct-q3_K_M",
+  "verdicts": [
+    {
+      "case_id": "q0003-dagster-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0007-duckdb-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0011-duckdb-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0012-duckdb-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0017-dagster-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0019-duckdb-conceptual",
+      "label": false
+    },
+    {
+      "case_id": "q0025-dagster-exact_term",
+      "label": true
+    },
+    {
+      "case_id": "q0027-dbt-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0029-dbt-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0030-dbt-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0031-dbt-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0032-dagster-exact_term",
+      "label": true
+    },
+    {
+      "case_id": "q0034-duckdb-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0035-duckdb-conceptual",
+      "label": false
+    },
+    {
+      "case_id": "q0038-duckdb-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0039-duckdb-conceptual",
+      "label": false
+    },
+    {
+      "case_id": "q0041-duckdb-conceptual",
+      "label": false
+    },
+    {
+      "case_id": "q0042-dagster-conceptual",
+      "label": true
+    },
+    {
+      "case_id": "q0049-duckdb-exact_term",
+      "label": true
+    },
+    {
+      "case_id": "q0056-dbt-conceptual",
+      "label": false
+    },
+    {
+      "case_id": "q0057-duckdb-conceptual",
+      "label": true
+    }
+  ]
+}
