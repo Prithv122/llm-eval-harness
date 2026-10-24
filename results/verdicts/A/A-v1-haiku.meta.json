@@ -1,8 +1,8 @@
 {
   "complete": false,
   "configured_model": "claude-haiku-4-5",
-  "finished": "2026-10-24T19:04:56+00:00",
-  "git_commit": "a76c63a09f8244fb4fd43e4ac3ffee1ea5c0df93",
+  "finished": "2026-10-24T19:25:35+00:00",
+  "git_commit": "10ec9b145a83394f4c185d9e07d6a138772774b0",
   "git_dirty": false,
   "judge_id": "A-v1-haiku",
   "ledger": {
@@ -21,14 +21,14 @@
     "n_calls": 0,
     "prompt_tokens": 0
   },
-  "max_usd": 9.997451,
+  "max_usd": 9.994902,
   "models": [],
   "n_cases": 76,
   "n_cases_expected": 76,
   "n_done": 0,
   "rubric_sha256": "17ebcc062605a6458789017e1d058576af43b1907fb7090fb428a7a83bc0906a",
-  "started": "2026-10-24T19:04:56+00:00",
-  "stop_message": "HTTP 400 from https://api.anthropic.com/v1/messages: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace.\"},\"request_id\":\"req_011CgMaoWJAv7LaqeubSBDR8\"}",
+  "started": "2026-10-24T19:25:34+00:00",
+  "stop_message": "HTTP 400 from https://api.anthropic.com/v1/messages: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace.\"},\"request_id\":\"req_011CgMcNmguaSZvYMCyZ3EQP\"}",
   "stopped": "provider_error",
   "stopped_at_case": "A-extension-0001-s3_region",
   "suite": "A",
