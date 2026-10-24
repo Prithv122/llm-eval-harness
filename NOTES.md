@@ -119,6 +119,26 @@ wrong or easy to over-read. All fixed before any judge ran:
   Python's redirected output is not UTF-8. Re-encoded (one byte each, no content change). Redirect with
   `PYTHONUTF8=1` on Windows.
 
+### 2026-10-25 — worse-model sensitivity gate; hosted run blocked by the key
+
+- **Which pair.** PREREG section 7 says "a worse production-rag model" without naming it. My labels order the
+  arms qwen-coder (19/21) > llama-3b (15/21) > qwen (14/21), so the baseline is qwen-coder and **both** worse arms
+  are candidates; picking one after looking would be choosing the result. Primary judge, `gate-input --arm`, keyed
+  by question, all 21 questions per arm, paired and band modes, identical rerun as the control.
+- **Result:** passes in both modes on both candidates (llama-3b 2 regressed / 0 improved, p = 0.25; qwen 1 / 2,
+  p = 0.875); the identical rerun passes. Pre-registered as allowed not to trip.
+- **Reference with a perfect judge:** the same exact one-sided McNemar on my labels trips on qwen-coder -> qwen
+  (5 / 0, p = 0.031), not on -> llama-3b (5 / 1, p = 0.109). The judge misses a real, detectable regression, and
+  the one it misses is its own model's, where its pass rate rose. Consistent with the self-preference rows.
+- **An error in the pre-registration, kept as written:** "cannot fire below 6 of 21" is the two-sided floor. The
+  gate is one-sided: 5 regressed with 0 improved gives p = 1/32 = 0.031 and trips. The frozen text is unchanged;
+  README states the correct floor. Nothing was decided on the wrong figure (the row was "may not trip" either way).
+- **Hosted Haiku:** approved by the owner at the printed estimates. Attempt 1 stopped before any request: the
+  `secrets` extra (keyring) was not installed in the environment. Attempt 2 got HTTP 400: the key is not scoped
+  to a workspace, so the API wants an `anthropic-workspace-id` header. Both stopped at the first call with 0
+  verdicts; the ledger books its worst case for an errored call ($0.0025 each, $0.0051 total), though a rejected
+  request should not be billed. No code change: the fix is a workspace-scoped key for this project.
+
 ## Rejected approaches
 
 | Approach | Why rejected |

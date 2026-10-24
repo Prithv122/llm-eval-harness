@@ -5,8 +5,9 @@
 **Status:** pre-registered (`PREREG.md`, frozen before any judge call) and run on the primary local judge.
 **Result: on both tasks the LLM judge is not trustworthy enough to gate CI; the gate stays deterministic.** The
 same judge does reliably catch gross failures (answers swapped between questions). The local secondary judges
-(rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Hosted Haiku 4.5 is not
-run yet. Every number below replays offline from the committed bundle.
+(rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Swapping in a worse
+answer model does not trip the gate, though a perfect judge would have caught one of the two. Hosted Haiku 4.5 is
+not run yet. Every number below replays offline from the committed bundle.
 **Stack:** Python 3.12 · stdlib `urllib` providers (local Ollama, one hosted judge) · content-addressed
 response cache with offline replay · numpy bootstrap · pytest · ruff. Not deployed: it is a measurement tool.
 
@@ -97,6 +98,20 @@ same slots with each answer moved to a different question (unsupported by constr
 0.071; 48 slots regressed, 1 improved; exact paired McNemar p = 8.9e-14, so the gate fails as it must, in both
 the paired and the band mode, and passes an identical rerun. What the judge cannot do is the subtle part: an
 answer that is on-topic but adds one claim the passages do not support.
+
+**A real model regression does not trip it** (pre-registered sensitivity row, allowed not to trip). Baseline: the
+answer model my labels rate best (`qwen-coder`, 19 of 21 supported); candidates: both worse models, so no pair was
+picked after the fact. Same primary judge, paired by question, n = 21:
+
+| Candidate | My labels: regressed / improved, p | Judge: regressed / improved, p | Judge's gate |
+|---|---|---|---|
+| `llama-3b` (15 of 21) | 5 / 1, p = 0.109 | 2 / 0, p = 0.25 | pass |
+| `qwen` (14 of 21) | 5 / 0, p = 0.031 | 1 / 2, p = 0.875 | pass |
+
+With my labels the `qwen` regression would have tripped the gate; the judge saw the opposite (its pass rate *rose*,
+0.857 -> 0.905), and `qwen` is the judge's own model. So this gate catches answers moved to the wrong question,
+but not a model that is worse in the subtle, unsupported-claim way. (The pre-registration put the trip floor at 6
+of 21; that is the two-sided figure. The gate is one-sided, where 5 of 5 already gives p = 0.031.)
 
 **Exploratory: the judge favours its own answers.** The judge model is also one of the three production-rag
 answerers. I passed 70% of its answers (the lowest of the three); it passed 95% of them and ranked its own model
