@@ -2,7 +2,8 @@
 
 > Treat the LLM judge as a model under test: measure its agreement with human labels, then gate CI on it only if it earns it.
 
-**Status:** pre-registered (`PREREG.md`, frozen before any judge call) and run on the primary local judge.
+**Status:** pre-registered (`PREREG.md`, frozen before any judge call), run on the primary judge and on every
+pre-registered secondary judge (890 verdicts, all replayable).
 **Result: on both tasks the LLM judge is not trustworthy enough to gate CI; the gate stays deterministic.** The
 same judge does reliably catch gross failures (answers swapped between questions). The local secondary judges
 (rubric v1, `llama3.2:3b` on both rubrics) do no better: none of the six beats its rule. Hosted Haiku 4.5 (a
@@ -65,7 +66,7 @@ and the spend guard · `runner.py` · `stats.py` · `gate.py` · `report.py` · 
 | Unparseable verdicts | own column; primary metric counts them as disagreements ("strict kappa") | dropping them or coercing to a class | a judge that cannot answer cannot gate; dropping them flatters it |
 | Baselines | majority class and a deterministic rule per suite | judge-vs-judge only | if no LLM judge beats the rule, the gate should be the rule |
 | Judge stack | cache outermost, then spend guard, then the model; no fallback | production-rag's fallback chain | a silent fallback would attribute one model's verdicts to another |
-| Hosted spend | worst-case estimate (characters bound tokens), explicit approval of that figure, hard cap that stops the run | a soft budget warning | an upper bound needs no tokenizer and fails in the safe direction |
+| Hosted spend | worst-case estimate (UTF-8 bytes bound tokens), explicit approval of that figure, hard cap that stops the run | a soft budget warning | an upper bound needs no tokenizer and fails in the safe direction |
 | Primary judge | one rubric x model per suite, fixed in `PREREG.md` before any run | best of six | picking the best of six after the fact inflates kappa |
 
 ## 5. Results
@@ -137,22 +138,26 @@ settings. Local: 417 verdicts, 0 unparseable, 0 provider errors. Hosted `claude-
 +0.310 [0.019, 0.655] and +0.424 [0.135, 0.776]; B +0.344 [0.051, 0.576] and +0.318 [0.082, 0.539]). It also orders
 production-rag's three models as my labels do with rubric v1. It is still not gate-worthy: under the pre-registered
 rule a lower bound of 0.40 or less means "not trustworthy", and Haiku's best is 0.241. Two of its four rule
-comparisons clear 0 by less than 0.06, and these are 4 of 10 secondary comparisons, so I read it as "a stronger model is clearly closer;
-more labelled cases would be needed to know if it is close enough", not as a measured pass. Parsed-only, B-v2 is
-0.439 [0.095, 0.724]: the 2 malformed replies cost it a little.
+comparisons clear 0 by less than 0.06, and these are 4 of 10 secondary comparisons, so I read it as "a stronger
+model is clearly closer; more labelled cases would be needed to know if it is close enough", not as a measured
+pass. Strict and parsed-only kappa are equal everywhere except B-v2, where parsed-only is 0.439 [0.095, 0.724]:
+its 2 malformed replies stay counted as failures in the strict figure.
 
 None of the local judges beats its rule (every paired difference CI includes 0) and none has a lower bound near
 0.60, so the primary result does not hinge on the local rubric or model chosen. The two local models fail in
-opposite directions: qwen passes
-almost everything, llama 3B fails almost everything (it flags 46 of 48 good B answers under v1), so llama's high
-"bad caught" is a side effect of rejecting everything, not discrimination. Rubric v2 has the higher kappa on A
-for all three models (point estimates; the CIs overlap). On B, each local judge ranks its own production-rag model first:
-for qwen by a wide margin (95% passed on both rubrics vs my 70%), for llama by at most one answer, which is noise.
+opposite directions: qwen passes almost everything, llama 3B fails almost everything (it flags 46 of 48 good B
+answers under v1), so llama's high "bad caught" is a side effect of rejecting everything, not discrimination.
+Rubric v2 has the higher kappa on A for all three models (point estimates; the CIs overlap). On B, each local
+judge ranks its own production-rag model first: for qwen by a wide margin (95% passed on both rubrics vs my 70%),
+for llama by at most one answer, which is noise.
 
 **Cost.** Local, so $0. Mean latency per case on a 4 GB laptop GPU: 10.7 s (A), 17.3 s (B), p95 14.5 s / 33.7 s
 for the primary judge; llama 3B takes about half as long (5.3-10.1 s mean). Hosted Haiku 4.5: **$0.48 for all
 four runs** by recorded usage (278 calls; $0.07-0.31 per 100 cases, B costs more because its prompts carry the
-passages), 1.2-1.5 s mean latency. The printed worst case was $2.00; the run used about a quarter of it.
+passages), 1.2-1.5 s mean latency. The printed worst case was $2.00; the run used about a quarter of it. The
+spend log books $0.4893 in all: the $0.48 used plus a $0.0005 smoke call and $0.0076 of worst-case charges for
+three calls the API rejected before the workspace header existed (booked by the guard; a rejected request should
+not be billed).
 
 Tables: `results/analysis/`. Verdicts with the model, rubric hash and timestamps: `results/verdicts/`.
 
@@ -200,7 +205,34 @@ scoped to a workspace; both can also come from the OS credential store with the 
 
 ## 7. What I'd change at 100x scale
 
-_Written after the results._
+**What the results say, first.**
+
+- **The pre-registered verdict: the primary judge fails.** On both tasks the lower bound of its strict kappa is
+  at or below 0.40 (A 0.335 [0.036, 0.600], B 0.048 [-0.216, 0.367]) and it does not beat the deterministic rule.
+  Under the frozen decision rule it is not trustworthy enough to gate CI, and the gate stays deterministic. Nothing
+  below changes that: the verdict rests on the primary judge only.
+- **A stronger judge does better, but not well enough.** Hosted Haiku 4.5, a secondary judge, is the only one of
+  the eight to beat both rules (A 0.513 [0.241, 0.734] with rubric v2; B 0.412 [0.030, 0.712] with v1, and with v2
+  0.386 strict / 0.439 parsed-only, its 2 malformed replies kept as failures). None of its lower bounds reaches
+  0.40, so the same rule would call it "not trustworthy" too. The small local judges were the bottleneck; whether a
+  strong judge is good enough is not settled at n = 60-76.
+- **What a judge-based gate can and cannot catch.** It catches gross failures (answers moved to the wrong
+  question: 0.911 -> 0.071, p = 8.9e-14). It misses a subtly worse model: my labels would have tripped the gate on
+  `qwen-coder -> qwen` (p = 0.031); the judge, which is `qwen`, saw its own model improve.
+- **Cost is not the obstacle.** All four hosted runs cost $0.48 by usage ($0.4893 booked, which includes a
+  worst-case charge for three rejected calls). Labelled cases are the scarce input, not dollars.
+
+**What I'd change with 100x the cases and users.**
+
+| Change | Why |
+|---|---|
+| Label far more cases per task, with a second labeller on a shared subset | the CI half-width shrinks roughly with 1/sqrt(n): getting from about +/-0.3 to +/-0.1 takes roughly 9x the cases, and a second labeller gives the human-human kappa, the ceiling any judge is measured against |
+| Never let a model judge its own outputs | the self-preference rows (qwen passed 95% of its own answers vs my 70%) and the missed `qwen` regression both come from that overlap |
+| Rule first, judge on the remainder | the rules catch most bad cases but flag too many good ones; send only what the rule flags to a strong judge, and measure that cascade against the labels |
+| Constrained JSON output (tool use or a schema) for hosted judges | removes malformed replies like Haiku's two; a protocol change, so it would be a new registered run, not a patch to this one |
+| Batch API and prompt caching for hosted runs, per-team spend ledgers | halves the price of bulk runs; the spend log and exact-cent approval already scale, a shared ledger is the missing piece |
+| Re-measure agreement whenever the judge snapshot changes | the gate already refuses a changed rubric hash or model; at scale a new snapshot (`claude-haiku-4-5-20251001` here) should trigger a re-run on the frozen label set before it can gate |
+| An object store in place of the JSONL replay bundle | 872 entries is fine in git; 100x is not, but the content-addressed keys carry over unchanged |
 
 ---
 
