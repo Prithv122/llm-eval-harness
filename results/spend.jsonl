@@ -1,0 +1,2 @@
+{"basis": "worst_case_error", "cost_usd": 0.002549, "judge_id": "A-v1-haiku", "model": "claude-haiku-4-5", "n_calls": 1, "suite": "A", "tag": "", "timestamp": "2026-10-24T19:04:28+00:00", "worst_case_usd": 0.002549}
+{"basis": "worst_case_error", "cost_usd": 0.002549, "judge_id": "A-v1-haiku", "model": "claude-haiku-4-5", "n_calls": 1, "suite": "A", "tag": "", "timestamp": "2026-10-24T19:04:56+00:00", "worst_case_usd": 0.002549}
