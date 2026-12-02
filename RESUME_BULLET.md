@@ -11,7 +11,7 @@ Form: **action → technical specifics → measured outcome.** Numbers or it doe
   exact-McNemar regression gate. Across 890 verdicts (612 local, 278 hosted), the pre-registered local 7B judge was
   not trustworthy on either task (kappa 0.335 and 0.048, neither beating its rule), so the gate stayed deterministic.
 - Showed that a hosted judge (Claude Haiku 4.5) beats both rule baselines (kappa 0.513 and 0.412) for $0.48 but
-  still misses the 0.60 lower-bound bar, and that the judge-based gate catches swapped answers (pass rate
+  still misses the 0.40 lower-bound bar, and that the judge-based gate catches swapped answers (pass rate
   0.911 -> 0.071, p = 8.9e-14) yet misses a worse model that the human labels flag (p = 0.031); all 890 verdicts
   replay byte for byte offline from a fresh clone.
 
